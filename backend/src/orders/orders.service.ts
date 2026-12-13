@@ -257,14 +257,17 @@ export class OrdersService {
       }
       const entries = [...eligibleByShop.entries()];
       const totalEligible = entries.reduce((sum, [, value]) => sum.add(value), new Prisma.Decimal(0));
-      let remaining = new Prisma.Decimal(promotion.discountAmount);
-      entries.forEach(([shopId, value], index) => {
-        const allocation = index === entries.length - 1
-          ? remaining
-          : new Prisma.Decimal(Math.floor(promotion!.discountAmount * Number(value) / Number(totalEligible)));
-        discountByShop.set(shopId, allocation);
-        remaining = remaining.sub(allocation);
+      const allocations = entries.map(([shopId, value]) => {
+        const exact = promotion!.discountAmount * Number(value) / Number(totalEligible);
+        const base = Math.floor(exact);
+        return { shopId, amount: base, remainder: exact - base };
       });
+      let remaining = promotion.discountAmount - allocations.reduce((sum, item) => sum + item.amount, 0);
+      allocations.sort((a, b) => b.remainder - a.remainder);
+      for (let index = 0; index < remaining; index += 1) allocations[index].amount += 1;
+      for (const allocation of allocations) {
+        discountByShop.set(allocation.shopId, new Prisma.Decimal(allocation.amount));
+      }
     }
 
     try {
