@@ -206,7 +206,7 @@ export class OrdersService {
     }
     const subtotal = [...subtotalByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
 
-    let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleSubtotal: Prisma.Decimal } | null = null;
+    let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleProductIds: string[]; eligibleSubtotal: Prisma.Decimal } | null = null;
     if (dto.promoCode?.trim()) {
       const candidate = await this.prisma.promotion.findUnique({ where: { code: dto.promoCode.trim().toUpperCase() } });
       const now = new Date();
@@ -238,6 +238,7 @@ export class OrdersService {
         discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(eligibleSubtotal)))),
         usageLimit: candidate.usageLimit,
         eligibleShopId: candidate.scope === 'SHOP' ? candidate.shopId : null,
+        eligibleProductIds: candidate.productIds,
         eligibleSubtotal,
       };
     }
@@ -248,7 +249,7 @@ export class OrdersService {
       for (const item of validatedItems) {
         const shopId = item.variant.product.shopId;
         const eligible = (!promotion.eligibleShopId || shopId === promotion.eligibleShopId) &&
-          (!dto.promoCode || true);
+          (!promotion.eligibleProductIds.length || promotion.eligibleProductIds.includes(item.variant.productId));
         if (eligible) {
           const current = eligibleByShop.get(shopId) ?? new Prisma.Decimal(0);
           eligibleByShop.set(shopId, current.add(item.lineTotal));
@@ -277,7 +278,6 @@ export class OrdersService {
           },
         });
 
-        const createdOrders = [];
         for (const shopId of shopIds) {
           const shopItems = validatedItems.filter((item) => item.variant.product.shopId === shopId);
           const shopSubtotal = subtotalByShop.get(shopId) ?? new Prisma.Decimal(0);
@@ -312,7 +312,6 @@ export class OrdersService {
               });
             }
           }
-          createdOrders.push(order);
         }
 
         if (promotion) {
