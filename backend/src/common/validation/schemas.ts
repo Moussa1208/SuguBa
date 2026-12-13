@@ -248,6 +248,24 @@ export const createOrderSchema = z.object({
   items: z.array(createOrderItemSchema).min(1, 'La commande doit contenir au moins un article.'),
 });
 
+
+export const createCheckoutSchema = z.object({
+  customerId: objectIdSchema.optional(),
+  idempotencyKey: z.string().trim().min(16).max(128).regex(/^[a-zA-Z0-9._:-]+$/, 'La clé d’idempotence est invalide.'),
+  paymentMethod: z.literal(PaymentMethod.MOBILE_MONEY),
+  notes: z.string().trim().max(1000).optional().or(z.literal('')),
+  promoCode: z.string().trim().min(3).max(40).regex(/^[a-zA-Z0-9_-]+$/).optional(),
+  items: z.array(createOrderItemSchema).min(1).max(100),
+}).superRefine((value, ctx) => {
+  const variants = new Set<string>();
+  for (const [index, item] of value.items.entries()) {
+    if (variants.has(item.variantId)) {
+      ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['items', index, 'variantId'], message: 'Une variante ne doit apparaître qu’une seule fois dans le checkout.' });
+    }
+    variants.add(item.variantId);
+  }
+});
+
 export const updateOrderStatusSchema = z.object({
   status: z.nativeEnum(OrderStatus),
   reason: z.string().trim().min(5).max(500).optional(),

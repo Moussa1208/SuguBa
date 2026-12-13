@@ -385,6 +385,7 @@ model OrderGroup {
   id                String           @id @default(uuid())
   customerId        String
   idempotencyKey    String           @unique
+  requestHash       String
   status            OrderGroupStatus @default(PENDING)
   paymentMethod     PaymentMethod
   currency          String           @default("XOF")
@@ -397,6 +398,7 @@ model OrderGroup {
 
   customer User    @relation("CustomerOrderGroups", fields: [customerId], references: [id], onDelete: Restrict)
   orders   Order[]
+  promotionUsages PromotionUsage[]
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -617,13 +619,15 @@ model Promotion {
 model PromotionUsage {
   id             String   @id @default(uuid())
   promotionId    String
-  orderId        String   @unique
+  orderId        String?  @unique
+  orderGroupId   String?  @unique
   customerId     String
   codeSnapshot   String?
   discountAmount Decimal  @db.Decimal(14, 2)
   createdAt      DateTime @default(now())
   promotion      Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
-  order          Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order          Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderGroup     OrderGroup? @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
 
   @@index([promotionId, customerId])
   @@index([customerId, createdAt])

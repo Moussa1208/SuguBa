@@ -1,8 +1,9 @@
-﻿import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
+﻿import { createHash } from 'crypto';
+import { Injectable, NotFoundException, ForbiddenException, ConflictException, BadRequestException } from '@nestjs/common';
 import { Prisma, OrderStatus, Role } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { notifyAdmins, notifyShopMembers } from '../notifications/notifications.service';
-import { CreateOrderDto } from './dto/create-order.dto';
+import { CreateCheckoutDto, CreateOrderDto } from './dto/create-order.dto';
 import { RequestUser } from '../common/types/request-user.type';
 import { PERMISSIONS, assertShopPermission, canTransitionOrderStatus, hasPermission } from '../lib/permissions';
 import { isShopPublic } from '../common/shop-availability';
@@ -122,6 +123,257 @@ export class OrdersService {
     ]);
 
     return { items, total, page, limit };
+  }
+
+
+  async checkout(customerId: string, dto: CreateCheckoutDto) {
+    const requestHash = createHash('sha256').update(JSON.stringify({
+      paymentMethod: dto.paymentMethod,
+      notes: dto.notes?.trim() ?? '',
+      promoCode: dto.promoCode?.trim().toUpperCase() ?? '',
+      items: dto.items,
+    })).digest('hex');
+
+    const existing = await this.prisma.orderGroup.findUnique({
+      where: { idempotencyKey: dto.idempotencyKey },
+      include: { orders: { include: { items: true, shop: { select: { id: true, name: true } } } } },
+    });
+    if (existing) {
+      if (existing.customerId !== customerId || existing.requestHash !== requestHash) {
+        throw new ConflictException('Cette clé de checkout a déjà été utilisée pour une autre demande.');
+      }
+      return existing;
+    }
+
+    const customer = await this.prisma.user.findUnique({
+      where: { id: customerId }, select: { id: true, status: true },
+    });
+    if (!customer || customer.status !== 'ACTIVE') {
+      throw new ForbiddenException('Le client sélectionné n’est pas actif.');
+    }
+    if (dto.paymentMethod !== 'MOBILE_MONEY') {
+      throw new BadRequestException('Le checkout multi-boutiques accepte actuellement Mobile Money uniquement.');
+    }
+
+    const requested = new Map<string, { quantity: number; expectedUnitPrice?: number; expectedTotalPrice?: number }>();
+    for (const item of dto.items) requested.set(item.variantId, item);
+    const variantIds = [...requested.keys()];
+    const variants = await this.prisma.productVariant.findMany({
+      where: { id: { in: variantIds } }, include: { product: true },
+    });
+    if (variants.length !== variantIds.length) {
+      const missing = variantIds.filter((id) => !variants.some((variant) => variant.id === id));
+      throw new NotFoundException(`Variantes introuvables: ${missing.join(', ')}`);
+    }
+
+    const shopIds = [...new Set(variants.map((variant) => variant.product.shopId))];
+    const shops = await this.prisma.shop.findMany({
+      where: { id: { in: shopIds } }, include: { subscription: true },
+    });
+    const shopMap = new Map(shops.map((shop) => [shop.id, shop]));
+    for (const shopId of shopIds) {
+      const shop = shopMap.get(shopId);
+      if (!shop) throw new NotFoundException('Une boutique du panier est introuvable.');
+      if (!isShopPublic(shop)) throw new ForbiddenException(`La boutique ${shop.name} n’est pas publiquement disponible.`);
+    }
+
+    const validatedItems = variants.map((variant) => {
+      const requestedItem = requested.get(variant.id)!;
+      if (!variant.product.isPublished) {
+        throw new ForbiddenException(`Le produit ${variant.product.name} n’est pas disponible.`);
+      }
+      if (requestedItem.quantity < variant.product.minOrderQty) {
+        throw new BadRequestException(`La quantité minimale pour ${variant.product.name} est de ${variant.product.minOrderQty}.`);
+      }
+      const tiersSnapshot = priceTiersSchema.parse(variant.priceTiers);
+      const tiers = validatePriceTiers(variant.price, tiersSnapshot);
+      const segments = calculatePriceSegments(variant.price, variant.pricingMode, tiers, requestedItem.quantity);
+      const lineTotal = segments.reduce((sum, segment) => sum.add(segment.unitPrice.mul(segment.quantity)), new Prisma.Decimal(0));
+      if ((requestedItem.expectedUnitPrice !== undefined && segments.some((segment) => !segment.unitPrice.equals(requestedItem.expectedUnitPrice!))) ||
+          (requestedItem.expectedTotalPrice !== undefined && !lineTotal.equals(requestedItem.expectedTotalPrice))) {
+        throw new ConflictException(`Le prix de ${variant.product.name} a changé. Actualisez votre panier.`);
+      }
+      if (variant.stockQty < requestedItem.quantity) {
+        throw new ConflictException(`Stock insuffisant pour la variante ${variant.id}.`);
+      }
+      return { variant, quantity: requestedItem.quantity, tiersSnapshot, segments, lineTotal };
+    });
+
+    const subtotalByShop = new Map<string, Prisma.Decimal>();
+    for (const item of validatedItems) {
+      const shopId = item.variant.product.shopId;
+      subtotalByShop.set(shopId, (subtotalByShop.get(shopId) ?? new Prisma.Decimal(0)).add(item.lineTotal));
+    }
+    const subtotal = [...subtotalByShop.values()].reduce((sum, value) => sum.add(value), new Prisma.Decimal(0));
+
+    let promotion: { id: string; code: string | null; discountAmount: number; usageLimit: number | null; eligibleShopId: string | null; eligibleSubtotal: Prisma.Decimal } | null = null;
+    if (dto.promoCode?.trim()) {
+      const candidate = await this.prisma.promotion.findUnique({ where: { code: dto.promoCode.trim().toUpperCase() } });
+      const now = new Date();
+      if (!candidate || candidate.status !== 'ACTIVE' || candidate.startsAt > now || candidate.endsAt <= now) {
+        throw new BadRequestException('Code promotionnel invalide ou expiré.');
+      }
+      if (candidate.scope === 'SHOP' && (!candidate.shopId || !shopIds.includes(candidate.shopId))) {
+        throw new BadRequestException('Ce code promotionnel ne concerne aucune boutique du panier.');
+      }
+      const eligibleItems = validatedItems.filter(({ variant }) =>
+        (candidate.scope !== 'SHOP' || variant.product.shopId === candidate.shopId) &&
+        (!candidate.productIds.length || candidate.productIds.includes(variant.productId)),
+      );
+      const eligibleSubtotal = eligibleItems.reduce((sum, item) => sum.add(item.lineTotal), new Prisma.Decimal(0));
+      const minimumBase = candidate.scope === 'SHOP' && candidate.shopId
+        ? (subtotalByShop.get(candidate.shopId) ?? new Prisma.Decimal(0))
+        : subtotal;
+      if (minimumBase.lessThan(candidate.minOrderAmount)) throw new BadRequestException('Le montant minimum de commande n’est pas atteint.');
+      if (eligibleSubtotal.lte(0)) throw new BadRequestException('Aucun article du panier ne bénéficie de cette promotion.');
+      if (candidate.usageLimit !== null && candidate.usageCount >= candidate.usageLimit) {
+        throw new BadRequestException('Le nombre maximal d’utilisations est atteint.');
+      }
+      let discount = candidate.discountType === 'PERCENTAGE'
+        ? Math.floor(Number(eligibleSubtotal) * Number(candidate.discountValue) / 100)
+        : Math.min(Number(eligibleSubtotal), Number(candidate.discountValue));
+      if (candidate.maxDiscountAmount !== null) discount = Math.min(discount, Number(candidate.maxDiscountAmount));
+      promotion = {
+        id: candidate.id, code: candidate.code,
+        discountAmount: Math.max(0, Math.min(Math.floor(discount), Math.floor(Number(eligibleSubtotal)))),
+        usageLimit: candidate.usageLimit,
+        eligibleShopId: candidate.scope === 'SHOP' ? candidate.shopId : null,
+        eligibleSubtotal,
+      };
+    }
+
+    const discountByShop = new Map<string, Prisma.Decimal>();
+    if (promotion && promotion.discountAmount > 0) {
+      const eligibleByShop = new Map<string, Prisma.Decimal>();
+      for (const item of validatedItems) {
+        const shopId = item.variant.product.shopId;
+        const eligible = (!promotion.eligibleShopId || shopId === promotion.eligibleShopId) &&
+          (!dto.promoCode || true);
+        if (eligible) {
+          const current = eligibleByShop.get(shopId) ?? new Prisma.Decimal(0);
+          eligibleByShop.set(shopId, current.add(item.lineTotal));
+        }
+      }
+      const entries = [...eligibleByShop.entries()];
+      const totalEligible = entries.reduce((sum, [, value]) => sum.add(value), new Prisma.Decimal(0));
+      let remaining = new Prisma.Decimal(promotion.discountAmount);
+      entries.forEach(([shopId, value], index) => {
+        const allocation = index === entries.length - 1
+          ? remaining
+          : new Prisma.Decimal(Math.floor(promotion!.discountAmount * Number(value) / Number(totalEligible)));
+        discountByShop.set(shopId, allocation);
+        remaining = remaining.sub(allocation);
+      });
+    }
+
+    try {
+      const group = await this.prisma.$transaction(async (tx) => {
+        const createdGroup = await tx.orderGroup.create({
+          data: {
+            customerId, idempotencyKey: dto.idempotencyKey, requestHash,
+            paymentMethod: dto.paymentMethod, subtotalProducts: subtotal,
+            discountAmount: new Prisma.Decimal(promotion?.discountAmount ?? 0),
+            totalAmount: subtotal.sub(promotion?.discountAmount ?? 0),
+          },
+        });
+
+        const createdOrders = [];
+        for (const shopId of shopIds) {
+          const shopItems = validatedItems.filter((item) => item.variant.product.shopId === shopId);
+          const shopSubtotal = subtotalByShop.get(shopId) ?? new Prisma.Decimal(0);
+          const shopDiscount = discountByShop.get(shopId) ?? new Prisma.Decimal(0);
+          const order = await tx.order.create({
+            data: {
+              customerId, orderGroupId: createdGroup.id, shopId,
+              paymentMethod: dto.paymentMethod, notes: dto.notes?.trim() || null,
+              subtotalProducts: shopSubtotal, discountAmount: shopDiscount,
+              deliveryFee: new Prisma.Decimal(0), totalAmount: shopSubtotal.sub(shopDiscount),
+              status: OrderStatus.PENDING,
+            },
+          });
+          for (const { variant, quantity, tiersSnapshot, segments } of shopItems) {
+            const stockUpdate = await tx.productVariant.updateMany({
+              where: {
+                id: variant.id, stockQty: { gte: quantity }, price: variant.price,
+                pricingMode: variant.pricingMode, priceTiers: { equals: tiersSnapshot },
+              },
+              data: { stockQty: { decrement: quantity } },
+            });
+            if (stockUpdate.count !== 1) {
+              throw new ConflictException(`Le stock ou le prix de ${variant.product.name} a changé. Actualisez votre panier.`);
+            }
+            for (const segment of segments) {
+              await tx.orderItem.create({
+                data: {
+                  orderId: order.id, productId: variant.productId, variantId: variant.id,
+                  quantity: segment.quantity, unitPrice: segment.unitPrice,
+                  totalPrice: segment.unitPrice.mul(segment.quantity),
+                },
+              });
+            }
+          }
+          createdOrders.push(order);
+        }
+
+        if (promotion) {
+          const currentPromotion = await tx.promotion.findUnique({
+            where: { id: promotion.id }, select: { usagePerCustomer: true },
+          });
+          if (currentPromotion?.usagePerCustomer !== null && currentPromotion?.usagePerCustomer !== undefined) {
+            const usedByCustomer = await tx.promotionUsage.count({
+              where: { promotionId: promotion.id, customerId },
+            });
+            if (usedByCustomer >= currentPromotion.usagePerCustomer) {
+              throw new ConflictException('Vous avez atteint la limite d’utilisation de cette promotion.');
+            }
+          }
+          const reserved = await tx.promotion.updateMany({
+            where: {
+              id: promotion.id, status: 'ACTIVE',
+              ...(promotion.usageLimit === null ? {} : { usageCount: { lt: promotion.usageLimit } }),
+            },
+            data: { usageCount: { increment: 1 } },
+          });
+          if (reserved.count !== 1) throw new ConflictException('Cette promotion vient d’atteindre sa limite d’utilisation.');
+          await tx.promotionUsage.create({
+            data: {
+              promotionId: promotion.id, orderGroupId: createdGroup.id,
+              customerId, codeSnapshot: promotion.code,
+              discountAmount: new Prisma.Decimal(promotion.discountAmount),
+            },
+          });
+        }
+
+        return tx.orderGroup.findUniqueOrThrow({
+          where: { id: createdGroup.id },
+          include: { orders: { include: { items: true, shop: { select: { id: true, name: true } } } } },
+        });
+      }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+      await notifyAdmins(this.prisma, {
+        type: 'NEW_ORDER', title: 'Nouveau checkout',
+        message: `Un checkout multi-boutiques vient d’être créé (${group.id.slice(0, 8)}).`,
+        link: '/orders',
+      });
+      for (const shopId of shopIds) {
+        await notifyShopMembers(this.prisma, shopId, PERMISSIONS.orders.view_order, {
+          type: 'NEW_ORDER', title: 'Nouvelle commande',
+          message: `Une nouvelle commande vient d’être reçue (${group.id.slice(0, 8)}).`,
+          link: '/orders',
+        });
+      }
+      return group;
+    } catch (error) {
+      const replay = await this.prisma.orderGroup.findUnique({
+        where: { idempotencyKey: dto.idempotencyKey },
+        include: { orders: { include: { items: true, shop: { select: { id: true, name: true } } } } },
+      });
+      if (replay) {
+        if (replay.customerId === customerId && replay.requestHash === requestHash) return replay;
+        throw new ConflictException('Cette clé de checkout a déjà été utilisée pour une autre demande.');
+      }
+      throw error;
+    }
   }
 
   async create(customerId: string, dto: CreateOrderDto) {
