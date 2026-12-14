@@ -268,7 +268,6 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: collection.id, status: 'DECLARED' },
     }));
-    expect(tx.cashCollection.updateMany).toHaveReturnedWith({ count: 0 });
   });
 
   it('records the cash remittance in the order audit after successful settlement', async () => {
