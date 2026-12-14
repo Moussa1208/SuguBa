@@ -305,7 +305,6 @@ export class PaymentsService {
 
           const entries = [
             { account: LedgerAccount.MOBILE_MONEY_CLEARING, direction: LedgerDirection.DEBIT, amount: Number(allocation.amount) - childFee, suffix: 'clearing' },
-            ...(childFee ? [{ account: LedgerAccount.PAYMENT_FEES, direction: LedgerDirection.DEBIT, amount: childFee, suffix: 'fees' }] : []),
             { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.CREDIT, amount: calc.netPlatformAmount, suffix: 'platform-pending' },
             { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.CREDIT, amount: calc.netMerchantAmount, suffix: 'merchant-pending' },
           ];
@@ -383,7 +382,6 @@ export class PaymentsService {
       const platformNet = calc.netPlatformAmount;
       const entries = [
         { account: LedgerAccount.MOBILE_MONEY_CLEARING, direction: LedgerDirection.DEBIT, amount: event.amount - fee, suffix: 'clearing' },
-        ...(fee ? [{ account: LedgerAccount.PAYMENT_FEES, direction: LedgerDirection.DEBIT, amount: fee, suffix: 'fees' }] : []),
         { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.CREDIT, amount: platformNet, suffix: 'platform-pending' },
         { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.CREDIT, amount: merchantNet, suffix: 'merchant-pending' },
       ];
