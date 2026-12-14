@@ -347,6 +347,38 @@ export class DeliveryService {
     };
   }
 
+  async addCashCollectionReviewNote(
+    user: RequestUser,
+    collectionId: string,
+    reviewAction: 'ACKNOWLEDGED' | 'INVESTIGATION_OPENED' | 'RESOLVED',
+    note: string,
+  ) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    const normalizedNote = note.trim();
+    if (normalizedNote.length < 5 || normalizedNote.length > 500) {
+      throw new BadRequestException('La note doit contenir entre 5 et 500 caractères.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({
+        where: { id: collectionId },
+        select: { id: true, orderId: true, status: true },
+      });
+      if (!collection) throw new NotFoundException('Collecte introuvable.');
+      if (reviewAction === 'RESOLVED' && ['PARTIAL', 'DISPUTED', 'PENDING'].includes(collection.status)) {
+        throw new ConflictException('Une anomalie financière active doit être régularisée avant de pouvoir clôturer son suivi.');
+      }
+      return tx.orderAudit.create({
+        data: {
+          orderId: collection.orderId,
+          actorId: user.id,
+          action: 'COD_RECONCILIATION_NOTE',
+          reason: normalizedNote,
+          details: { cashCollectionId: collection.id, reviewAction, collectionStatus: collection.status },
+        },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async getCashCollection(user: RequestUser, collectionId: string) {
     if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
     const collection = await this.prisma.cashCollection.findUnique({
