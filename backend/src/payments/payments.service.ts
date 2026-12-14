@@ -196,7 +196,7 @@ export class PaymentsService {
     const settlement = await this.prisma.$transaction(async (tx) => {
       const payment = await tx.paymentTransaction.findUnique({
         where: { id: event.transactionId },
-        include: { order: true },
+        include: { order: true, orderGroup: true, allocations: { include: { order: true }, orderBy: { orderId: 'asc' } } },
       });
       if (!payment || payment.provider !== provider) throw new NotFoundException('Transaction de paiement introuvable.');
       if (Number(payment.amount.toFixed(0)) !== event.amount || event.currency !== 'XOF') {
@@ -229,7 +229,111 @@ export class PaymentsService {
       }
 
       const order = payment.order;
-      if (!order) throw new BadRequestException('Cette transaction parent doit être réglée via le workflow OrderGroup.');
+      if (!order) {
+        const group = payment.orderGroup;
+        const allocations = payment.allocations;
+        if (!group || payment.orderGroupId !== group.id || payment.orderId !== null) {
+          throw new BadRequestException('La transaction ne référence ni commande individuelle ni checkout valide.');
+        }
+        if (group.status !== 'PENDING' || !allocations.length) {
+          throw new ConflictException('Le checkout groupé n’est plus payable ou ne possède aucune allocation.');
+        }
+        const allocatedTotal = allocations.reduce((sum, allocation) => sum.add(allocation.amount), new Prisma.Decimal(0));
+        if (!allocatedTotal.equals(payment.amount) || !allocatedTotal.equals(group.totalAmount) ||
+            allocations.some(allocation => allocation.order.orderGroupId !== group.id ||
+              allocation.order.status !== OrderStatus.PENDING ||
+              !allocation.amount.equals(allocation.order.totalAmount) ||
+              allocation.currency !== 'XOF' || allocation.order.paymentMethod !== 'MOBILE_MONEY')) {
+          throw new ConflictException('Les allocations ne correspondent pas exactement aux commandes du checkout.');
+        }
+        if (allocations.length !== await tx.order.count({ where: { orderGroupId: group.id } })) {
+          throw new ConflictException('Une ou plusieurs commandes du checkout ne sont pas allouées.');
+        }
+
+        // Allocate the provider fee proportionally, using largest remainders so
+        // the sum of per-order fees always equals the exact provider fee.
+        const feeParts = allocations.map(allocation => {
+          const exact = event.mobileMoneyFee * Number(allocation.amount) / event.amount;
+          const base = Math.floor(exact);
+          return { orderId: allocation.orderId, amount: base, remainder: exact - base };
+        });
+        let feeRemainder = event.mobileMoneyFee - feeParts.reduce((sum, part) => sum + part.amount, 0);
+        feeParts.sort((a, b) => b.remainder - a.remainder || a.orderId.localeCompare(b.orderId));
+        for (let index = 0; index < feeRemainder; index += 1) feeParts[index].amount += 1;
+        const feeByOrder = new Map(feeParts.map(part => [part.orderId, part.amount]));
+
+        const commissionSetting = await tx.platformCommissionSetting.findUnique({ where: { id: 'global' } });
+        const commissionRateBps = commissionSetting?.rateBps ?? 1500;
+        const journalId = randomUUID();
+        const commissions = [];
+        for (const allocation of allocations) {
+          const child = allocation.order;
+          const childFee = feeByOrder.get(child.id) ?? 0;
+          const calc = calculateCommission({
+            subtotalProducts: Number(child.subtotalProducts.toFixed(0)),
+            discountAmount: Number(child.discountAmount.toFixed(0)),
+            deliveryFee: Number(child.deliveryFee.toFixed(0)),
+            mobileMoneyFee: childFee,
+            commissionRateBps,
+          });
+          if (calc.totalPayment !== Number(allocation.amount.toFixed(0))) {
+            throw new ConflictException(`Le montant alloué à la commande ${child.id} ne correspond pas à son total.`);
+          }
+
+          const wallet = await tx.merchantWallet.upsert({
+            where: { shopId: child.shopId }, create: { shopId: child.shopId }, update: {},
+          });
+          await tx.orderCommission.create({
+            data: {
+              orderId: child.id, shopId: child.shopId, commissionRateBps,
+              subtotalProducts: child.subtotalProducts, discountAmount: child.discountAmount,
+              commissionBase: new Prisma.Decimal(calc.commissionBase), deliveryFee: child.deliveryFee,
+              grossPlatformCommission: new Prisma.Decimal(calc.grossPlatformCommission),
+              grossMerchantProducts: new Prisma.Decimal(calc.grossMerchantProducts),
+              mobileMoneyFee: new Prisma.Decimal(childFee),
+              platformFeeShare: new Prisma.Decimal(calc.platformFeeShare),
+              merchantFeeShare: new Prisma.Decimal(calc.merchantFeeShare),
+              netPlatformAmount: new Prisma.Decimal(calc.netPlatformAmount),
+              netMerchantAmount: new Prisma.Decimal(calc.netMerchantAmount),
+              heldAt: new Date(),
+            },
+          });
+          await tx.merchantWallet.update({
+            where: { id: wallet.id },
+            data: { pendingBalance: { increment: new Prisma.Decimal(calc.netMerchantAmount) } },
+          });
+
+          const entries = [
+            { account: LedgerAccount.MOBILE_MONEY_CLEARING, direction: LedgerDirection.DEBIT, amount: Number(allocation.amount) - childFee, suffix: 'clearing' },
+            ...(childFee ? [{ account: LedgerAccount.PAYMENT_FEES, direction: LedgerDirection.DEBIT, amount: childFee, suffix: 'fees' }] : []),
+            { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.CREDIT, amount: calc.netPlatformAmount, suffix: 'platform-pending' },
+            { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.CREDIT, amount: calc.netMerchantAmount, suffix: 'merchant-pending' },
+          ];
+          for (const entry of entries) {
+            if (!entry.amount) continue;
+            await tx.ledgerEntry.create({
+              data: {
+                journalId, shopId: child.shopId, walletId: wallet.id, orderId: child.id,
+                paymentTransactionId: payment.id, type: LedgerEntryType.PAYMENT_SETTLEMENT,
+                account: entry.account, direction: entry.direction,
+                amount: new Prisma.Decimal(entry.amount),
+                idempotencyKey: `payment:${payment.id}:order:${child.id}:${entry.suffix}`,
+              },
+            });
+          }
+          await tx.order.update({
+            where: { id: child.id },
+            data: { paidAt: new Date(), paymentReference: event.externalTransactionId, status: OrderStatus.CONFIRMED },
+          });
+          commissions.push({ orderId: child.id, ...calc });
+        }
+        await tx.orderGroup.update({ where: { id: group.id }, data: { status: 'COMPLETED' } });
+        await tx.paymentWebhookEvent.update({
+          where: { provider_deduplicationKey: { provider, deduplicationKey: event.deduplicationKey } },
+          data: { status: 'PROCESSED', processedAt: new Date() },
+        });
+        return { accepted: true, paid: true, orderGroupId: group.id, commissions };
+      }
       if (order.status !== OrderStatus.PENDING) throw new ConflictException('La commande n’est plus en attente de paiement.');
 
       const commissionSetting = await tx.platformCommissionSetting.findUnique({ where: { id: 'global' } });
@@ -307,9 +411,26 @@ export class PaymentsService {
       return { accepted: true, paid: true, commission: calc };
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (settlement.paid) {
-      const paymentRecord = await this.prisma.paymentTransaction.findUnique({ where: { id: event.transactionId }, select: { orderId: true } });
-      const paidOrder = paymentRecord?.orderId ? await this.prisma.order.findUnique({ where: { id: paymentRecord.orderId }, select: { id: true, shopId: true } }) : null;
-      if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, { type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé', message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders' });
+      const paymentRecord = await this.prisma.paymentTransaction.findUnique({
+        where: { id: event.transactionId }, select: { orderId: true, orderGroupId: true },
+      });
+      if (paymentRecord?.orderId) {
+        const paidOrder = await this.prisma.order.findUnique({
+          where: { id: paymentRecord.orderId }, select: { id: true, shopId: true },
+        });
+        if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, {
+          type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
+          message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+        });
+      } else if (paymentRecord?.orderGroupId) {
+        const children = await this.prisma.order.findMany({
+          where: { orderGroupId: paymentRecord.orderGroupId }, select: { id: true, shopId: true },
+        });
+        for (const child of children) await notifyShopMembers(this.prisma, child.shopId, PERMISSIONS.wallets.view_transactions, {
+          type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé',
+          message: `Le paiement de la commande ${child.id.slice(0, 8)} a été confirmé.`, link: '/orders',
+        });
+      }
     }
     return settlement;
   }
