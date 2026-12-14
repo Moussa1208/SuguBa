@@ -13,6 +13,7 @@ import {
   LedgerEntryType,
   OrderStatus,
   CommissionStatus,
+  CashCollectionStatus,
   Prisma,
   Role,
 } from '@prisma/client';
@@ -170,6 +171,91 @@ export class DeliveryService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+
+  async listCashCollections(
+    user: RequestUser,
+    filters: {
+      status?: CashCollectionStatus;
+      driverId?: string;
+      from?: Date;
+      to?: Date;
+      page?: number;
+      limit?: number;
+      search?: string;
+    },
+  ) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 20;
+    const where: Prisma.CashCollectionWhereInput = {
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.driverId ? { driverId: filters.driverId } : {}),
+      ...(filters.from || filters.to
+        ? { createdAt: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } }
+        : {}),
+      ...(filters.search
+        ? {
+            OR: [
+              { id: { contains: filters.search, mode: 'insensitive' } },
+              { orderId: { contains: filters.search, mode: 'insensitive' } },
+              { order: { shop: { name: { contains: filters.search, mode: 'insensitive' } } } },
+              { driver: { name: { contains: filters.search, mode: 'insensitive' } } },
+            ],
+          }
+        : {}),
+    };
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.cashCollection.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true, orderId: true, driverId: true, expectedAmount: true,
+          collectedAmount: true, remittedAmount: true, currency: true,
+          status: true, declaredAt: true, verifiedAt: true, remittedAt: true,
+          disputedAt: true, createdAt: true, updatedAt: true,
+          order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true,
+            createdAt: true, shop: { select: { id: true, name: true } } } },
+          driver: { select: { id: true, name: true, phone: true } },
+          verifier: { select: { id: true, name: true } },
+          receiver: { select: { id: true, name: true } },
+        },
+      }),
+      this.prisma.cashCollection.count({ where }),
+    ]);
+    return {
+      items,
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
+  async getCashCollection(user: RequestUser, collectionId: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    const collection = await this.prisma.cashCollection.findUnique({
+      where: { id: collectionId },
+      include: {
+        order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true,
+          subtotalProducts: true, discountAmount: true, deliveryFee: true, paidAt: true,
+          deliveredAt: true, createdAt: true, shop: { select: { id: true, name: true } } } },
+        driver: { select: { id: true, name: true, phone: true } },
+        verifier: { select: { id: true, name: true } },
+        receiver: { select: { id: true, name: true } },
+        disputer: { select: { id: true, name: true } },
+        adjustments: {
+          orderBy: { createdAt: 'asc' },
+          include: { recordedBy: { select: { id: true, name: true } } },
+        },
+        ledgerEntries: {
+          orderBy: { createdAt: 'asc' },
+          select: { id: true, journalId: true, type: true, account: true,
+            direction: true, amount: true, currency: true, referenceEntryId: true, createdAt: true },
+        },
+      },
+    });
+    if (!collection) throw new NotFoundException('Collecte introuvable.');
+    return collection;
+  }
 
   async declareCashCollection(user: RequestUser, orderId: string, amount: number, note?: string) {
     if (user.role !== Role.DRIVER) throw new ForbiddenException('Réservé au livreur.');
