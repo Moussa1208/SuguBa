@@ -169,6 +169,201 @@ export class DeliveryService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+
+  async declareCashCollection(user: RequestUser, orderId: string, amount: number, note?: string) {
+    if (user.role !== Role.DRIVER) throw new ForbiddenException('Réservé au livreur.');
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new BadRequestException('Montant encaissé invalide.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({
+        where: { orderId },
+        include: { order: { select: { status: true, paymentMethod: true, driverId: true } } },
+      });
+      if (!collection) throw new NotFoundException('Collecte COD introuvable.');
+      if (collection.driverId !== user.id || collection.order.driverId !== user.id) {
+        throw new ForbiddenException('Cette collecte ne vous est pas affectée.');
+      }
+      if (collection.order.paymentMethod !== 'CASH_ON_DELIVERY' || collection.order.status !== OrderStatus.DELIVERED) {
+        throw new ConflictException('La commande doit être livrée en paiement à la livraison.');
+      }
+      if (collection.status !== 'PENDING') throw new ConflictException('La collecte a déjà été déclarée ou traitée.');
+      if (new Prisma.Decimal(amount).greaterThan(collection.expectedAmount)) {
+        throw new BadRequestException('Le montant déclaré dépasse le montant attendu.');
+      }
+
+      const full = new Prisma.Decimal(amount).equals(collection.expectedAmount);
+      const updated = await tx.cashCollection.updateMany({
+        where: { id: collection.id, status: 'PENDING', driverId: user.id },
+        data: {
+          collectedAmount: new Prisma.Decimal(amount),
+          status: full ? 'DECLARED' : 'PARTIAL',
+          driverNote: note?.trim() || null,
+          discrepancyReason: full ? null : 'Déclaration partielle du livreur — vérification administrative requise.',
+          declaredAt: new Date(),
+        },
+      });
+      if (updated.count !== 1) throw new ConflictException('La collecte a été modifiée entre-temps.');
+      return tx.cashCollection.findUnique({ where: { id: collection.id } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async verifyCashCollection(user: RequestUser, collectionId: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({
+        where: { id: collectionId },
+        include: { order: true },
+      });
+      if (!collection) throw new NotFoundException('Collecte introuvable.');
+      if (collection.status !== 'DECLARED' || !collection.collectedAmount?.equals(collection.expectedAmount)) {
+        throw new ConflictException('Seule une déclaration complète peut être vérifiée.');
+      }
+      const order = collection.order;
+      if (order.paymentMethod !== 'CASH_ON_DELIVERY' || order.status !== OrderStatus.DELIVERED || order.paidAt) {
+        throw new ConflictException('La commande COD doit être livrée et encore impayée.');
+      }
+
+      const subtotal = Number(order.subtotalProducts);
+      const discount = Number(order.discountAmount);
+      const deliveryFee = Number(order.deliveryFee);
+      const total = Number(collection.expectedAmount);
+      const split = calculateCommission({
+        subtotalProducts: subtotal,
+        discountAmount: discount,
+        deliveryFee,
+        mobileMoneyFee: 0,
+      });
+      if (split.totalPayment !== total || split.netMerchantAmount + split.netPlatformAmount !== total) {
+        throw new ConflictException('Le calcul de répartition ne correspond pas au montant encaissé. Vérification financière requise.');
+      }
+
+      const commission = await tx.orderCommission.create({
+        data: {
+          orderId: order.id,
+          shopId: order.shopId,
+          currency: collection.currency,
+          subtotalProducts: new Prisma.Decimal(subtotal),
+          discountAmount: new Prisma.Decimal(discount),
+          commissionBase: new Prisma.Decimal(split.commissionBase),
+          deliveryFee: new Prisma.Decimal(deliveryFee),
+          grossPlatformCommission: new Prisma.Decimal(split.grossPlatformCommission),
+          grossMerchantProducts: new Prisma.Decimal(split.grossMerchantProducts),
+          mobileMoneyFee: new Prisma.Decimal(0),
+          platformFeeShare: new Prisma.Decimal(0),
+          merchantFeeShare: new Prisma.Decimal(0),
+          netPlatformAmount: new Prisma.Decimal(split.netPlatformAmount),
+          netMerchantAmount: new Prisma.Decimal(split.netMerchantAmount),
+          status: CommissionStatus.HELD,
+          heldAt: new Date(),
+        },
+      });
+
+      const wallet = await tx.merchantWallet.upsert({
+        where: { shopId: order.shopId },
+        create: { shopId: order.shopId, currency: collection.currency, pendingBalance: commission.netMerchantAmount },
+        update: { pendingBalance: { increment: commission.netMerchantAmount } },
+      });
+      const journalId = `cod-verify:${collection.id}`;
+      const entries = [
+        { account: LedgerAccount.DRIVER_CASH_HELD, direction: LedgerDirection.DEBIT, amount: collection.expectedAmount, suffix: 'driver-cash' },
+        { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.CREDIT, amount: commission.netMerchantAmount, suffix: 'merchant-pending' },
+        { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.CREDIT, amount: commission.netPlatformAmount, suffix: 'platform-pending' },
+      ];
+      for (const entry of entries) {
+        if (entry.amount.isZero()) continue;
+        await tx.ledgerEntry.create({
+          data: {
+            journalId, shopId: order.shopId, walletId: wallet.id, orderId: order.id,
+            cashCollectionId: collection.id, type: LedgerEntryType.CASH_COLLECTION,
+            account: entry.account, direction: entry.direction, amount: entry.amount,
+            currency: collection.currency, idempotencyKey: `cod-verify:${collection.id}:${entry.suffix}`,
+          },
+        });
+      }
+      const changed = await tx.cashCollection.updateMany({
+        where: { id: collection.id, status: 'DECLARED' },
+        data: { status: 'VERIFIED', verifiedAt: new Date(), verifiedById: user.id },
+      });
+      if (changed.count !== 1) throw new ConflictException('La collecte a déjà été vérifiée.');
+      return tx.cashCollection.findUnique({ where: { id: collection.id } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
+  async remitCashCollection(user: RequestUser, collectionId: string, amount: number, reference?: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new BadRequestException('Montant remis invalide.');
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({
+        where: { id: collectionId },
+        include: { order: { include: { commission: true } } },
+      });
+      if (!collection) throw new NotFoundException('Collecte introuvable.');
+      if (collection.status !== 'VERIFIED' || !collection.order.commission || collection.order.commission.status !== CommissionStatus.HELD) {
+        throw new ConflictException('La collecte doit être vérifiée avant la remise des espèces.');
+      }
+      if (!new Prisma.Decimal(amount).equals(collection.expectedAmount)) {
+        throw new ConflictException('La remise doit correspondre exactement au montant attendu.');
+      }
+      const order = collection.order;
+      const commission = order.commission;
+      const wallet = await tx.merchantWallet.findUnique({ where: { shopId: order.shopId } });
+      if (!wallet) throw new ConflictException('Portefeuille commerçant introuvable.');
+      const walletUpdate = await tx.merchantWallet.updateMany({
+        where: { id: wallet.id, pendingBalance: { gte: commission.netMerchantAmount } },
+        data: {
+          pendingBalance: { decrement: commission.netMerchantAmount },
+          availableBalance: { increment: commission.netMerchantAmount },
+        },
+      });
+      if (walletUpdate.count !== 1) throw new ConflictException('Solde commerçant en attente incohérent.');
+
+      const journalId = `cod-remit:${collection.id}`;
+      const entries = [
+        { account: LedgerAccount.CASH_BANK, direction: LedgerDirection.DEBIT, amount: collection.expectedAmount, suffix: 'cash-bank' },
+        { account: LedgerAccount.DRIVER_CASH_HELD, direction: LedgerDirection.CREDIT, amount: collection.expectedAmount, suffix: 'driver-cash' },
+        { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.DEBIT, amount: commission.netMerchantAmount, suffix: 'merchant-pending' },
+        { account: LedgerAccount.MERCHANT_AVAILABLE, direction: LedgerDirection.CREDIT, amount: commission.netMerchantAmount, suffix: 'merchant-available' },
+        { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.DEBIT, amount: commission.netPlatformAmount, suffix: 'platform-pending' },
+        { account: LedgerAccount.PLATFORM_EARNED, direction: LedgerDirection.CREDIT, amount: commission.netPlatformAmount, suffix: 'platform-earned' },
+      ];
+      for (const entry of entries) {
+        if (entry.amount.isZero()) continue;
+        await tx.ledgerEntry.create({
+          data: {
+            journalId, shopId: order.shopId, walletId: wallet.id, orderId: order.id,
+            cashCollectionId: collection.id, type: LedgerEntryType.CASH_REMITTANCE,
+            account: entry.account, direction: entry.direction, amount: entry.amount,
+            currency: collection.currency, idempotencyKey: `cod-remit:${collection.id}:${entry.suffix}`,
+            metadata: reference?.trim() ? { reference: reference.trim() } : undefined,
+          },
+        });
+      }
+      const commissionUpdate = await tx.orderCommission.updateMany({
+        where: { id: commission.id, status: CommissionStatus.HELD },
+        data: { status: CommissionStatus.EARNED, earnedAt: new Date() },
+      });
+      if (commissionUpdate.count !== 1) throw new ConflictException('Le séquestre a déjà été libéré.');
+
+      const now = new Date();
+      const changed = await tx.cashCollection.updateMany({
+        where: { id: collection.id, status: 'VERIFIED' },
+        data: { status: 'REMITTED', remittedAmount: new Prisma.Decimal(amount), remittedAt: now, receivedById: user.id },
+      });
+      if (changed.count !== 1) throw new ConflictException('La remise a déjà été enregistrée.');
+      await tx.order.update({
+        where: { id: order.id },
+        data: { paidAt: now, paymentReference: reference?.trim() || `COD-${collection.id}` },
+      });
+      if (order.orderGroupId) {
+        const remaining = await tx.order.count({
+          where: { orderGroupId: order.orderGroupId, OR: [{ paidAt: null }, { status: { not: OrderStatus.DELIVERED } }] },
+        });
+        if (remaining === 0) await tx.orderGroup.update({ where: { id: order.orderGroupId }, data: { status: 'COMPLETED' } });
+      }
+      return tx.cashCollection.findUnique({ where: { id: collection.id } });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   private async settleDelivery(
     tx: Prisma.TransactionClient,
     orderId: string,
