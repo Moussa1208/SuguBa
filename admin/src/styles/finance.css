@@ -51,3 +51,197 @@
 .cash-review-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
 .cash-review-events .finance-audit{padding:12px;border:1px solid #e2e8f0;border-radius:9px;background:#fff}
 @media(max-width:760px){.cash-review-form{grid-template-columns:1fr}.cash-review-form button{width:100%}}
+
+
+/* Premium finance visual pass — consistent hierarchy and readable dense data. */
+.finance-module {
+  color: var(--sg-ink, #17211f);
+}
+.finance-module .finance-tabs {
+  gap: 7px;
+  border-bottom-color: var(--sg-border, #e7e8e1);
+}
+.finance-module .finance-tabs button {
+  min-height: 40px;
+  border-color: var(--sg-border, #e7e8e1);
+  border-radius: 11px;
+  background: var(--sg-surface, #fff);
+  color: var(--sg-forest, #183c34);
+  font-size: .82rem;
+  line-height: 1.35;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-tabs button:hover {
+  border-color: var(--sg-gold, #c49a55);
+  background: var(--sg-gold-soft, #f5efe3);
+}
+.finance-module .finance-tabs button.active {
+  border-color: var(--sg-forest, #183c34);
+  background: var(--sg-forest, #183c34);
+  color: #fff;
+}
+.finance-module .finance-section {
+  display: grid;
+  gap: 12px;
+}
+.finance-module .finance-section > h3,
+.finance-module .expenses-heading h3,
+.finance-module .period-content h4 {
+  color: var(--sg-forest, #183c34);
+  line-height: 1.35;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-section .muted,
+.finance-module .finance-note,
+.finance-module .period-footnote {
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-period select,
+.finance-module .expense-filters input,
+.finance-module .expense-filters select,
+.finance-module .period-create input {
+  min-width: 0;
+  max-width: 100%;
+  border-color: var(--sg-border, #e7e8e1);
+  border-radius: 10px;
+}
+.finance-module .finance-period select:focus,
+.finance-module .expense-filters input:focus,
+.finance-module .expense-filters select:focus,
+.finance-module .period-create input:focus {
+  border-color: var(--sg-gold, #c49a55);
+  outline-color: rgba(196,154,85,.35);
+}
+.finance-module .finance-bar .finance-track > div {
+  background: var(--sg-forest, #183c34);
+}
+.finance-module .finance-detail,
+.finance-module .period-create,
+.finance-module .period-checklist,
+.finance-module .period-approval {
+  border-color: var(--sg-border, #e7e8e1);
+  border-radius: 14px;
+  background: var(--sg-surface, #fff);
+}
+.finance-module .period-list button {
+  min-width: 0;
+  border-color: var(--sg-border, #e7e8e1);
+  border-radius: 10px;
+}
+.finance-module .period-list button.selected {
+  border-color: var(--sg-forest, #183c34);
+  background: var(--sg-forest-soft, #e8efeb);
+  color: var(--sg-forest-deep, #102c27);
+}
+.finance-module .period-list button strong,
+.finance-module .period-list button span {
+  overflow-wrap: anywhere;
+}
+.finance-module .period-check {
+  grid-template-columns: minmax(88px, auto) minmax(0, 1fr) 42px;
+  align-items: start;
+  line-height: 1.45;
+}
+.finance-module .period-check > strong {
+  overflow-wrap: anywhere;
+}
+.finance-module .period-check > span:last-child {
+  white-space: nowrap;
+}
+.finance-module .period-totals article,
+.finance-module .expense-kpis article,
+.finance-module .finance-kpi {
+  min-width: 0;
+  border-color: var(--sg-border, #e7e8e1);
+  border-radius: 13px;
+}
+.finance-module .period-totals strong,
+.finance-module .expense-kpis strong,
+.finance-module .finance-kpi strong {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
+.finance-module .table-wrap {
+  border: 1px solid var(--sg-border, #e7e8e1);
+  border-radius: 13px;
+  background: #fff;
+}
+.finance-module .table-wrap .data-table {
+  width: 100%;
+  min-width: 880px;
+  border-collapse: separate;
+  border-spacing: 0;
+}
+.finance-module .table-wrap .data-table th,
+.finance-module .table-wrap .data-table td {
+  padding: 11px 12px;
+  vertical-align: top;
+  line-height: 1.45;
+  overflow-wrap: anywhere;
+}
+.finance-module .table-wrap .data-table th {
+  background: #f7f8f5;
+  color: var(--sg-forest, #183c34);
+  font-size: .76rem;
+  font-weight: 750;
+  white-space: normal;
+}
+.finance-module .table-wrap .data-table td {
+  color: var(--sg-ink, #17211f);
+  font-size: .8rem;
+}
+.finance-module .table-wrap .data-table td small {
+  display: block;
+  margin-top: 4px;
+  line-height: 1.4;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-pagination,
+.finance-module .pagination-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  flex-wrap: wrap;
+}
+.finance-module .finance-audit {
+  min-width: 0;
+  border-color: var(--sg-border, #e7e8e1);
+}
+.finance-module .finance-audit > * {
+  overflow-wrap: anywhere;
+}
+@media (max-width: 760px) {
+  .finance-module .period-check {
+    grid-template-columns: minmax(72px, auto) minmax(0, 1fr) 32px;
+    gap: 7px;
+    font-size: .8rem;
+  }
+  .finance-module .period-check > span:first-child {
+    white-space: normal;
+  }
+  .finance-module .finance-pagination > span,
+  .finance-module .pagination-row > span {
+    flex: 1 1 100%;
+  }
+}
+@media (max-width: 420px) {
+  .finance-module .finance-tabs button {
+    padding: 8px 10px;
+    font-size: .76rem;
+  }
+  .finance-module .period-check {
+    grid-template-columns: 1fr auto;
+  }
+  .finance-module .period-check > strong {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .finance-module .period-check > span:last-child {
+    grid-column: 2;
+    grid-row: 1;
+  }
+}
