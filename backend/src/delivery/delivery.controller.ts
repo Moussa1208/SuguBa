@@ -66,6 +66,18 @@ export class DeliveryController {
     return this.deliveryService.reconcileCashCollections(user, filters);
   }
 
+  @Post('cash-collections/:id/review-notes')
+  addCashCollectionReviewNote(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      action: z.enum(['ACKNOWLEDGED', 'INVESTIGATION_OPENED', 'RESOLVED']),
+      note: z.string().trim().min(5).max(500),
+    }))) body: { action: 'ACKNOWLEDGED' | 'INVESTIGATION_OPENED' | 'RESOLVED'; note: string },
+  ) {
+    return this.deliveryService.addCashCollectionReviewNote(user, id, body.action, body.note);
+  }
+
   @Get('cash-collections/:id')
   getCashCollection(
     @CurrentUser() user: RequestUser,
