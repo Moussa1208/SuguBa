@@ -39,7 +39,7 @@ ALTER TABLE "payment_allocations"
 -- A payment targets exactly one entity: an individual order or its parent group.
 ALTER TABLE "payment_transactions"
   ADD CONSTRAINT "payment_transactions_exactly_one_target_check"
-  CHECK (("orderId" IS NOT NULL)::int + ("orderGroupId" IS NOT NULL)::int = 1);
+  CHECK (("orderId" IS NOT NULL) <> ("orderGroupId" IS NOT NULL));
 
 -- An order-level transaction cannot also use group allocations. Group allocations
 -- are validated against the parent total and its child orders by the service.
