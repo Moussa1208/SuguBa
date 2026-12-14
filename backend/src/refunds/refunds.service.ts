@@ -254,7 +254,7 @@ export class RefundsService {
         if (previous.orderId !== input.orderId ||
             Number(previous.productAmount.toFixed(0)) !== input.productAmount ||
             Number(previous.deliveryAmount.toFixed(0)) !== input.deliveryAmount ||
-            previous.reference !== reference) {
+            previous.reference !== reference || previous.reason !== reason) {
           throw new ConflictException('Clé idempotente déjà utilisée pour un autre remboursement COD.');
         }
         return previous;
