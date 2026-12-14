@@ -208,6 +208,37 @@ export class DeliveryService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async disputeCashCollection(user: RequestUser, collectionId: string, reason: string) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    const normalizedReason = reason.trim();
+    if (normalizedReason.length < 5) {
+      throw new BadRequestException('Le motif du litige doit contenir au moins 5 caractères.');
+    }
+
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({ where: { id: collectionId } });
+      if (!collection) throw new NotFoundException('Collecte introuvable.');
+      if (collection.status !== 'PARTIAL' && collection.status !== 'DECLARED') {
+        throw new ConflictException('Seule une collecte partielle ou déclarée peut être mise en litige.');
+      }
+      const now = new Date();
+      const updated = await tx.cashCollection.updateMany({
+        where: { id: collection.id, status: collection.status },
+        data: {
+          status: 'DISPUTED',
+          discrepancyReason: normalizedReason,
+          disputedAt: now,
+          disputedById: user.id,
+        },
+      });
+      if (updated.count !== 1) throw new ConflictException('La collecte a été modifiée entre-temps.');
+      return tx.cashCollection.findUnique({
+        where: { id: collection.id },
+        include: { adjustments: { orderBy: { createdAt: 'asc' } } },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async recordCashCollectionAdjustment(
     user: RequestUser,
     collectionId: string,
