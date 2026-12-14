@@ -807,6 +807,7 @@ export class OrdersService {
           where: {
             id: orderId,
             status: order.status,
+            paidAt: null,
           },
           data: { status: OrderStatus.CANCELLED, processedById: user.id, cancellationReason: reason.trim() },
         });
