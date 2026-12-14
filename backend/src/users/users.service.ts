@@ -376,7 +376,7 @@ export class UsersService {
         ...payment,
         amount: payment.amount.toString(),
         mobileMoneyFee: payment.mobileMoneyFee.toString(),
-        order: { ...payment.order, totalAmount: payment.order.totalAmount.toString() },
+        order: payment.order ? { ...payment.order, totalAmount: payment.order.totalAmount.toString() } : null,
         refunds: payment.refunds.map((refund) => ({ ...refund, amount: refund.amount.toString() })),
       })),
       total: payments.length,
