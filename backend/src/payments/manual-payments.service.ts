@@ -5,7 +5,7 @@ import {
   CommissionStatus, LedgerAccount, LedgerDirection, LedgerEntryType, ManualPaymentStatus,
   OrderGroupStatus, OrderStatus, PaymentMethod, PaymentProvider, PaymentTransactionStatus, Prisma, Role,
 } from '@prisma/client';
-import { createHash, randomUUID } from 'crypto';
+import { randomUUID } from 'crypto';
 import { mkdir, readFile, unlink, writeFile } from 'fs/promises';
 import { extname, join, resolve } from 'path';
 import { RequestUser } from '../common/types/request-user.type';
@@ -139,7 +139,8 @@ export class ManualPaymentsService {
   async getProof(id: string, actor: RequestUser) {
     const item = await this.getMine(id, actor);
     const path = resolve(PRIVATE_DIR(), item.proofStorageKey);
-    if (!path.startsWith(PRIVATE_DIR() + '/')) throw new NotFoundException('Preuve introuvable.');
+    const relativePath = require('path').relative(PRIVATE_DIR(), path);
+    if (!relativePath || relativePath.startsWith('..') || require('path').isAbsolute(relativePath)) throw new NotFoundException('Preuve introuvable.');
     let buffer: Buffer;
     try { buffer = await readFile(path); } catch { throw new NotFoundException('Preuve de paiement introuvable.'); }
     const ext = extname(item.proofStorageKey).toLowerCase();
