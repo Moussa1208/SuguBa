@@ -268,11 +268,11 @@ export class RefundsService {
           order.cashCollection?.status !== 'REMITTED' || !order.commission) {
         throw new ConflictException('Seule une commande COD intégralement remise et rapprochée peut être remboursée.');
       }
-      if (![OrderStatus.DELIVERED, OrderStatus.PARTIALLY_REFUNDED].includes(order.status)) {
+      if (order.status !== OrderStatus.DELIVERED && order.status !== OrderStatus.PARTIALLY_REFUNDED) {
         throw new ConflictException('Le statut de la commande ne permet pas un remboursement COD.');
       }
       const commission = order.commission;
-      if (![CommissionStatus.EARNED, CommissionStatus.ADJUSTED].includes(commission.status)) {
+      if (commission.status !== CommissionStatus.EARNED && commission.status !== CommissionStatus.ADJUSTED) {
         throw new ConflictException('La commission COD doit être comptabilisée avant le remboursement.');
       }
 
