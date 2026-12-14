@@ -230,6 +230,123 @@ export class DeliveryService {
     };
   }
 
+  async reconcileCashCollections(
+    user: RequestUser,
+    filters: { from?: Date; to?: Date; status?: CashCollectionStatus; page?: number; limit?: number },
+  ) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    const page = filters.page ?? 1;
+    const limit = filters.limit ?? 50;
+    const where: Prisma.CashCollectionWhereInput = {
+      ...(filters.status ? { status: filters.status } : {}),
+      ...(filters.from || filters.to
+        ? { createdAt: { ...(filters.from ? { gte: filters.from } : {}), ...(filters.to ? { lte: filters.to } : {}) } }
+        : {}),
+    };
+    const [collections, total] = await this.prisma.$transaction([
+      this.prisma.cashCollection.findMany({
+        where,
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        include: {
+          order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true, paidAt: true,
+            shop: { select: { name: true } }, commission: { select: { netMerchantAmount: true, netPlatformAmount: true } } } },
+          driver: { select: { id: true, name: true } },
+          adjustments: { select: { amount: true, createdAt: true } },
+          ledgerEntries: { select: { journalId: true, type: true, account: true, direction: true, amount: true, currency: true } },
+        },
+      }),
+      this.prisma.cashCollection.count({ where }),
+    ]);
+
+    const rows = collections.map((collection) => {
+      const expected = Number(collection.expectedAmount);
+      const adjusted = Number(collection.collectedAmount ?? 0);
+      const adjustmentTotal = collection.adjustments.reduce((sum, item) => sum + Number(item.amount), 0);
+      const declared = adjusted - adjustmentTotal;
+      const remitted = Number(collection.remittedAmount ?? 0);
+      const findings: string[] = [];
+      if (collection.order.paymentMethod !== 'CASH_ON_DELIVERY') findings.push('La commande n’est pas en paiement COD.');
+      if (Math.abs(Number(collection.order.totalAmount) - expected) > 0) findings.push('Le montant attendu diffère du total de la commande.');
+      if (adjusted < 0 || adjusted > expected) findings.push('Le montant ajusté est hors limites.');
+      if (collection.status === 'REMITTED' && remitted !== expected) findings.push('Le montant remis ne correspond pas au montant attendu.');
+      if (collection.status !== 'REMITTED' && remitted !== 0) findings.push('Un montant remis existe alors que le statut n’est pas REMITTED.');
+      if (collection.status === 'REMITTED' && !collection.order.paidAt) findings.push('Collecte remise mais commande non marquée payée.');
+      if (collection.status !== 'REMITTED' && collection.order.paidAt) findings.push('Commande marquée payée sans collecte remise.');
+
+      const groups = new Map<string, typeof collection.ledgerEntries>();
+      for (const entry of collection.ledgerEntries) {
+        const current = groups.get(entry.journalId) ?? [];
+        current.push(entry);
+        groups.set(entry.journalId, current);
+      }
+      const verifyEntries = collection.ledgerEntries.filter((entry) => entry.type === LedgerEntryType.CASH_COLLECTION);
+      const remitEntries = collection.ledgerEntries.filter((entry) => entry.type === LedgerEntryType.CASH_REMITTANCE);
+      const sum = (entries: typeof collection.ledgerEntries, account: LedgerAccount, direction: LedgerDirection) =>
+        entries.filter((entry) => entry.account === account && entry.direction === direction)
+          .reduce((totalAmount, entry) => totalAmount + Number(entry.amount), 0);
+      const verifyDebit = sum(verifyEntries, LedgerAccount.DRIVER_CASH_HELD, LedgerDirection.DEBIT);
+      const verifyCredits = sum(verifyEntries, LedgerAccount.MERCHANT_PENDING, LedgerDirection.CREDIT)
+        + sum(verifyEntries, LedgerAccount.PLATFORM_PENDING, LedgerDirection.CREDIT);
+      if (['VERIFIED', 'REMITTED'].includes(collection.status)) {
+        if (!verifyEntries.length) findings.push('Écriture de vérification COD absente.');
+        if (verifyDebit !== expected || verifyCredits !== expected) findings.push('Écriture de vérification COD incomplète ou déséquilibrée.');
+      } else if (verifyEntries.length) findings.push('Écriture de vérification présente avant validation administrative.');
+
+      const remitDebit = sum(remitEntries, LedgerAccount.CASH_BANK, LedgerDirection.DEBIT);
+      const remitDriverCredit = sum(remitEntries, LedgerAccount.DRIVER_CASH_HELD, LedgerDirection.CREDIT);
+      const merchantDebit = sum(remitEntries, LedgerAccount.MERCHANT_PENDING, LedgerDirection.DEBIT);
+      const merchantCredit = sum(remitEntries, LedgerAccount.MERCHANT_AVAILABLE, LedgerDirection.CREDIT);
+      const platformDebit = sum(remitEntries, LedgerAccount.PLATFORM_PENDING, LedgerDirection.DEBIT);
+      const platformCredit = sum(remitEntries, LedgerAccount.PLATFORM_EARNED, LedgerDirection.CREDIT);
+      if (collection.status === 'REMITTED') {
+        if (!remitEntries.length) findings.push('Écriture de remise COD absente.');
+        if (remitDebit !== expected || remitDriverCredit !== expected ||
+          merchantDebit !== merchantCredit || platformDebit !== platformCredit ||
+          merchantCredit + platformCredit !== expected) {
+          findings.push('Écriture de remise COD incomplète ou déséquilibrée.');
+        }
+      } else if (remitEntries.length) findings.push('Écriture de remise présente avant le statut REMITTED.');
+
+      for (const [journalId, entries] of groups) {
+        const debits = entries.filter((entry) => entry.direction === LedgerDirection.DEBIT)
+          .reduce((totalAmount, entry) => totalAmount + Number(entry.amount), 0);
+        const credits = entries.filter((entry) => entry.direction === LedgerDirection.CREDIT)
+          .reduce((totalAmount, entry) => totalAmount + Number(entry.amount), 0);
+        if (Math.abs(debits - credits) > 0) findings.push(`Journal ${journalId} non équilibré.`);
+        if (entries.some((entry) => entry.currency !== collection.currency)) findings.push(`Devise incohérente dans le journal ${journalId}.`);
+      }
+      if (['PARTIAL', 'DISPUTED'].includes(collection.status)) findings.push('Collecte partielle ou en litige à traiter.');
+      if (collection.status === 'PENDING') findings.push('Déclaration du livreur manquante.');
+      return {
+        id: collection.id, orderId: collection.orderId, status: collection.status,
+        createdAt: collection.createdAt, currency: collection.currency,
+        shopName: collection.order.shop?.name ?? null, driverName: collection.driver.name,
+        expectedAmount: expected, declaredAmount: declared, adjustmentAmount: adjustmentTotal,
+        adjustedAmount: adjusted, remittedAmount: remitted, outstandingAmount: expected - remitted,
+        ledgerEntryCount: collection.ledgerEntries.length,
+        findings,
+        isConsistent: findings.length === 0,
+      };
+    });
+    const all = rows;
+    return {
+      items: rows,
+      summary: {
+        total: total,
+        analyzed: rows.length,
+        consistent: all.filter((row) => row.isConsistent).length,
+        withDiscrepancy: all.filter((row) => !row.isConsistent).length,
+        expectedAmount: rows.reduce((sum, row) => sum + row.expectedAmount, 0),
+        declaredAmount: rows.reduce((sum, row) => sum + row.declaredAmount, 0),
+        adjustedAmount: rows.reduce((sum, row) => sum + row.adjustedAmount, 0),
+        remittedAmount: rows.reduce((sum, row) => sum + row.remittedAmount, 0),
+      },
+      pagination: { page, limit, total, totalPages: Math.ceil(total / limit) },
+    };
+  }
+
   async getCashCollection(user: RequestUser, collectionId: string) {
     if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
     const collection = await this.prisma.cashCollection.findUnique({
