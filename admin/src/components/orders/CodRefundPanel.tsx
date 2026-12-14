@@ -15,7 +15,7 @@ export default function CodRefundPanel({ order, busy, onSubmit }: Props) {
   const refunds = order.codRefunds ?? [];
   const refunded = refunds.reduce((sum, refund) => sum + Number(refund.amount), 0);
   const remaining = Math.max(0, Number(order.totalAmount) - refunded);
-  const eligible = Boolean(order.paidAt) && ['DELIVERED', 'PARTIALLY_REFUNDED'].includes(order.status) && remaining > 0;
+  const eligible = Boolean(order.paidAt) && order.cashCollection?.status === 'REMITTED' && ['DELIVERED', 'PARTIALLY_REFUNDED'].includes(order.status) && remaining > 0;
 
   const submit = async (event: FormEvent<HTMLFormElement>) => {
     event.preventDefault();
