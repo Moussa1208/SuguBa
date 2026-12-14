@@ -24,6 +24,7 @@ export default function PaymentsModule({ search }: { search: string }) {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
   const [activeView, setActiveView] = useState<PaymentView>('transactions');
+  const [refunding, setRefunding] = useState(false);
 
   const loadDashboard = useCallback(async () => {
     try { setDashboard(await apiRequest<PaymentDashboardData>(`/admin/payments/dashboard?days=${days}`)); }
@@ -58,6 +59,23 @@ export default function PaymentsModule({ search }: { search: string }) {
     finally { setDetailLoading(false); }
   };
 
+  const createRefund = async (input: { productAmount: number; deliveryAmount: number; reason: string; idempotencyKey: string }) => {
+    if (!selected) return;
+    setRefunding(true);
+    try {
+      await apiRequest(`/admin/orders/${selected.orderId}/refunds`, {
+        method: 'POST',
+        body: JSON.stringify(input),
+      });
+      const refreshed = await apiRequest<PaymentTransactionDetail>(`/admin/payments/${selected.id}`);
+      setSelected(refreshed);
+      await load();
+      await loadDashboard();
+    } finally {
+      setRefunding(false);
+    }
+  };
+
   return <div className="payments-page">
     <PaymentsDashboard data={dashboard} days={days} onDaysChange={setDays} />
     <div className="payments-view-tabs" role="tablist" aria-label="Gestion des paiements">
@@ -79,7 +97,7 @@ export default function PaymentsModule({ search }: { search: string }) {
             <span>Page {page} / {pages}</span><button className="ghost-btn" disabled={page >= pages || loading} onClick={() => setPage((value) => value + 1)}>Suivant</button>
           </div>
         </section>
-        <TransactionDetails transaction={selected} loading={detailLoading} onClose={() => setSelected(null)} />
+        <TransactionDetails transaction={selected} loading={detailLoading} onClose={() => setSelected(null)} onRefund={createRefund} refunding={refunding} />
       </div>}
   </div>;
 }
