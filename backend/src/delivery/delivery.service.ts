@@ -572,10 +572,18 @@ export class DeliveryService {
         data: { status: 'REMITTED', remittedAmount: new Prisma.Decimal(amount), remittedAt: now, receivedById: user.id },
       });
       if (changed.count !== 1) throw new ConflictException('La remise a déjà été enregistrée.');
-      await tx.order.update({
-        where: { id: order.id },
+      const paid = await tx.order.updateMany({
+        where: {
+          id: order.id,
+          paymentMethod: 'CASH_ON_DELIVERY',
+          status: OrderStatus.DELIVERED,
+          paidAt: null,
+        },
         data: { paidAt: now, paymentReference: reference?.trim() || `COD-${collection.id}` },
       });
+      if (paid.count !== 1) {
+        throw new ConflictException('La commande a changé pendant la remise des espèces. Aucune opération comptable ne sera validée.');
+      }
       if (order.orderGroupId) {
         const remaining = await tx.order.count({
           where: { orderGroupId: order.orderGroupId, OR: [{ paidAt: null }, { status: { not: OrderStatus.DELIVERED } }] },
