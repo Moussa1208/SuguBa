@@ -18,6 +18,7 @@ import {
 } from '@prisma/client';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { RequestUser } from '../common/types/request-user.type';
+import { calculateCommission } from '../commissions/commission-calculator.service';
 import { PrismaService } from '../prisma/prisma.service';
 
 const OTP_TTL_MS = 5 * 60 * 1000;
