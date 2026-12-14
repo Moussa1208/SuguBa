@@ -85,6 +85,52 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(result?.status).toBe('DECLARED');
   });
 
+  it('rolls back an adjustment when another operation changes the collection first', async () => {
+    const collection = {
+      id: 'collection-1',
+      status: 'PARTIAL',
+      collectedAmount: new Prisma.Decimal(3000),
+      expectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+    };
+    const tx = {
+      cashCollection: { findUnique: jest.fn().mockResolvedValue(collection), updateMany: jest.fn().mockResolvedValue({ count: 0 }) },
+      cashCollectionAdjustment: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.recordCashCollectionAdjustment(
+      admin, collection.id, 1000, 'Complément reçu',
+    )).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.cashCollectionAdjustment.create).toHaveBeenCalledTimes(1);
+    expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        id: collection.id,
+        status: 'PARTIAL',
+        collectedAmount: collection.collectedAmount,
+      }),
+    }));
+  });
+
+  it('rejects a dispute when the collection status changes concurrently', async () => {
+    const collection = { id: 'collection-1', status: 'DECLARED' };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn().mockResolvedValue(collection),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.disputeCashCollection(admin, collection.id, 'Écart à vérifier'))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: collection.id, status: 'DECLARED' },
+    }));
+  });
+
   it('rejects an adjustment that would exceed the expected amount', async () => {
     const collection = {
       id: 'collection-1',
