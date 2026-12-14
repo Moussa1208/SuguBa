@@ -35,6 +35,9 @@ model User {
   reviewedManualPayments   ManualPaymentSubmission[] @relation("ManualPaymentReviewer")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
+  driverCashCollections CashCollection[] @relation("CashCollectionDriver")
+  verifiedCashCollections CashCollection[] @relation("CashCollectionVerifier")
+  receivedCashRemittances CashCollection[] @relation("CashCollectionReceiver")
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
   driverDocuments      DriverDocument[]
   performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
@@ -442,6 +445,7 @@ model Order {
   manualPaymentSubmissions   ManualPaymentSubmission[]
   promotionUsage             PromotionUsage?
   commission                 OrderCommission?
+  cashCollection             CashCollection?
   refunds                    PaymentRefund[]
   ledgerEntries              LedgerEntry[]
   audits                     OrderAudit[]
@@ -688,6 +692,16 @@ enum PaymentRefundStatus {
   FAILED
 }
 
+enum CashCollectionStatus {
+  PENDING
+  DECLARED
+  VERIFIED
+  PARTIAL
+  DISPUTED
+  REMITTED
+  CANCELLED
+}
+
 enum LedgerEntryType {
   PAYMENT_SETTLEMENT
   ESCROW_RELEASE
@@ -696,6 +710,8 @@ enum LedgerEntryType {
   MERCHANT_PAYOUT
   PAYOUT_REVERSAL
   EXPENSE_PAYMENT
+  CASH_COLLECTION
+  CASH_REMITTANCE
 }
 
 enum LedgerAccount {
@@ -709,6 +725,7 @@ enum LedgerAccount {
   PAYOUT_CLEARING
   OPERATING_EXPENSE
   CASH_BANK
+  DRIVER_CASH_HELD
 }
 
 enum LedgerDirection {
@@ -893,6 +910,38 @@ model OrderCommission {
   @@map("order_commissions")
 }
 
+model CashCollection {
+  id                  String               @id @default(uuid())
+  orderId             String               @unique
+  driverId            String
+  expectedAmount      Decimal              @db.Decimal(14, 2)
+  collectedAmount     Decimal?             @db.Decimal(14, 2)
+  remittedAmount      Decimal?             @db.Decimal(14, 2)
+  currency            String               @default("XOF")
+  status              CashCollectionStatus @default(PENDING)
+  idempotencyKey      String               @unique
+  driverNote          String?
+  discrepancyReason  String?
+  declaredAt          DateTime?
+  verifiedAt          DateTime?
+  verifiedById        String?
+  remittedAt          DateTime?
+  receivedById        String?
+  createdAt           DateTime             @default(now())
+  updatedAt           DateTime             @updatedAt
+
+  order      Order  @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  driver     User   @relation("CashCollectionDriver", fields: [driverId], references: [id], onDelete: Restrict)
+  verifier   User?  @relation("CashCollectionVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
+  receiver   User?  @relation("CashCollectionReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@index([driverId, status, createdAt])
+  @@index([status, declaredAt])
+  @@index([status, remittedAt])
+  @@map("cash_collections")
+}
+
 model LedgerEntry {
   id                   String          @id @default(uuid())
   journalId            String          @default(uuid())
@@ -903,6 +952,7 @@ model LedgerEntry {
   paymentRefundId      String?
   merchantPayoutId     String?
   expenseId            String?
+  cashCollectionId     String?
   type                 LedgerEntryType
   account              LedgerAccount
   direction            LedgerDirection
@@ -920,6 +970,7 @@ model LedgerEntry {
   paymentRefund      PaymentRefund?      @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
   merchantPayout     MerchantPayout?     @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
   expense            Expense?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
+  cashCollection     CashCollection?     @relation(fields: [cashCollectionId], references: [id], onDelete: Restrict)
 
   @@index([journalId])
   @@index([walletId, createdAt])
