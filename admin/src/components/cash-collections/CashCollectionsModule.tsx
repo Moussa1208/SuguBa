@@ -39,7 +39,9 @@ export default function CashCollectionsModule() {
   const [notice,setNotice] = useState('');
   const [reason,setReason] = useState('');
   const [adjustment,setAdjustment] = useState({amount:'',reason:'',reference:''});
-  const [remittance,setRemittance] = useState({amount:'',reference:''});\n  const [reviewAction,setReviewAction] = useState<'ACKNOWLEDGED'|'INVESTIGATION_OPENED'|'RESOLVED'>('INVESTIGATION_OPENED');\n  const [reviewNote,setReviewNote] = useState('');
+  const [remittance,setRemittance] = useState({amount:'',reference:''});
+  const [reviewAction,setReviewAction] = useState<'ACKNOWLEDGED'|'INVESTIGATION_OPENED'|'RESOLVED'>('INVESTIGATION_OPENED');
+  const [reviewNote,setReviewNote] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
