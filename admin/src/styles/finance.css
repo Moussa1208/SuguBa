@@ -40,3 +40,14 @@
  .cod-reconciliation .panel-heading button{width:100%}
  .cod-reconciliation .pagination-row button{flex:1}
 }
+
+.cash-review-history{margin:20px 0;padding:16px;border:1px solid #e2e8f0;border-radius:12px;background:#fbfdff}
+.cash-review-history>h4{margin:0 0 6px}
+.cash-review-history>p{font-size:.86rem}
+.cash-review-form{display:grid;grid-template-columns:minmax(180px,.4fr) minmax(0,1fr) auto;align-items:end;gap:12px;margin:14px 0}
+.cash-review-form label{display:grid;gap:6px;min-width:0;color:#475569;font-size:.86rem;font-weight:600}
+.cash-review-form select,.cash-review-form textarea{width:100%;min-width:0;padding:9px 11px;border:1px solid #cbd5e1;border-radius:8px;background:#fff;color:#0f172a}
+.cash-review-form textarea{min-height:76px;resize:vertical}
+.cash-review-events{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:10px}
+.cash-review-events .finance-audit{padding:12px;border:1px solid #e2e8f0;border-radius:9px;background:#fff}
+@media(max-width:760px){.cash-review-form{grid-template-columns:1fr}.cash-review-form button{width:100%}}
