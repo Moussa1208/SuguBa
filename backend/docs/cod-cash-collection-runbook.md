@@ -31,7 +31,7 @@ Cette procédure décrit le traitement des espèces collectées par un livreur p
 
 - Liste paginée : `GET /delivery/orders/cash-collections`
 - Filtres disponibles : `status`, `driverId`, `from`, `to`, `page`, `limit`, `search`.
-- Détail et historique : `GET /delivery/orders/cash-collections/:id`.
+- Détail, régularisations, écritures et notes d'audit : `GET /delivery/orders/cash-collections/:id`.\n- Ajouter une note de suivi : `POST /delivery/orders/cash-collections/:id/review-notes` avec `action` (`ACKNOWLEDGED`, `INVESTIGATION_OPENED` ou `RESOLVED`) et `note` (5 à 500 caractères).\n- Les notes sont enregistrées dans `OrderAudit` sous `COD_RECONCILIATION_NOTE`, avec l'identifiant de collecte, le statut au moment de la note, l'action, l'auteur et la date. Elles sont append-only et ne changent aucune écriture comptable. `RESOLVED` est refusé tant que la collecte reste `PENDING`, `PARTIAL` ou `DISPUTED`.
 - Les routes sont protégées par authentification et contrôle du rôle administrateur dans le service.
 
 ## Contrôles avant vérification
@@ -58,7 +58,7 @@ Toute incohérence bloque la vérification. Ne pas corriger directement les sold
 ## Traitement des exceptions
 
 - **Montant partiel :** enregistrer chaque complément avec une justification. Ne pas vérifier tant que le total attendu n'est pas atteint.
-- **Écart contesté :** placer la collecte en litige et conserver le motif. Résoudre et documenter avant de reprendre le flux.
+- **Écart contesté :** placer la collecte en litige et conserver le motif. Documenter l'investigation et la prise en compte via les notes d'audit. La clôture du suivi ne peut intervenir qu'après régularisation ; elle ne corrige jamais automatiquement le grand livre.
 - **Commande annulée avant encaissement :** la collecte `PENDING` est annulée avec la commande ; une collecte déjà déclarée doit être examinée et n'est pas réinitialisée.
 - **Commande modifiée ou déjà payée :** ne pas forcer l'opération ; recharger la fiche et faire examiner l'écart.
 - **Double clic / nouvelle tentative :** les transitions sont conditionnelles et exécutées dans des transactions sérialisables. Une opération déjà réalisée doit être consultée, pas rejouée manuellement.
@@ -78,7 +78,7 @@ Toute incohérence bloque la vérification. Ne pas corriger directement les sold
 ## Limites connues
 
 - Les contrôles automatisés CI valident les tests et analyses du dépôt, mais ne remplacent pas une recette d'intégration sur une base PostgreSQL de test avec migrations appliquées.
-- L'interface d'administration dédiée à la gestion des collectes fait partie du lot d'interface ultérieur.
+- L'interface d'administration dédiée aux collectes et au rapprochement COD est disponible ; elle expose le suivi, les régularisations, les écritures liées et l'historique des notes d'audit.
 - Le remboursement COD est distinct de `PaymentRefund` Mobile Money. L'endpoint administrateur `POST /admin/orders/:orderId/cod-refunds` exige une commande COD livrée, intégralement remise (`CashCollection.REMITTED`), un motif, une référence justificative et une clé d'idempotence. Le remboursement peut être partiel ou total ; la part commerçant est débitée du disponible puis portée en dette si nécessaire, la part plateforme réduit le produit de commission, et le journal enregistre la sortie de caisse (`CASH_BANK`). Le traitement est atomique et sérialisable. Le remboursement physique au client doit être effectué et contrôlé par l'équipe financière avant d'enregistrer cette confirmation.
 - Ce flux couvre la collecte et la remise COD ; l'intégration des opérateurs Mobile Money dépend toujours des documentations et accès API fournisseurs.
 
