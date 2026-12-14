@@ -30,6 +30,7 @@ model User {
   driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
+  recordedCodRefunds  CodRefund[]        @relation("CodRefundRecorder")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
   manualPaymentSubmissions ManualPaymentSubmission[] @relation("ManualPaymentCustomer")
   reviewedManualPayments   ManualPaymentSubmission[] @relation("ManualPaymentReviewer")
@@ -449,6 +450,7 @@ model Order {
   commission                 OrderCommission?
   cashCollection             CashCollection?
   refunds                    PaymentRefund[]
+  codRefunds                 CodRefund[]
   ledgerEntries              LedgerEntry[]
   audits                     OrderAudit[]
   claims                     Claim[]
@@ -975,6 +977,7 @@ model LedgerEntry {
   orderId              String?
   paymentTransactionId String?
   paymentRefundId      String?
+  codRefundId          String?
   merchantPayoutId     String?
   expenseId            String?
   cashCollectionId     String?
@@ -993,6 +996,7 @@ model LedgerEntry {
   order              Order?              @relation(fields: [orderId], references: [id], onDelete: Restrict)
   paymentTransaction PaymentTransaction? @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
   paymentRefund      PaymentRefund?      @relation(fields: [paymentRefundId], references: [id], onDelete: Restrict)
+  codRefund          CodRefund?           @relation(fields: [codRefundId], references: [id], onDelete: Restrict)
   merchantPayout     MerchantPayout?     @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
   expense            Expense?            @relation(fields: [expenseId], references: [id], onDelete: Restrict)
   cashCollection     CashCollection?     @relation(fields: [cashCollectionId], references: [id], onDelete: Restrict)
@@ -1002,8 +1006,34 @@ model LedgerEntry {
   @@index([shopId, createdAt])
   @@index([orderId])
   @@index([cashCollectionId])
+  @@index([codRefundId])
   @@index([account, createdAt])
   @@map("ledger_entries")
+}
+
+model CodRefund {
+  id                 String   @id @default(uuid())
+  orderId            String
+  amount             Decimal  @db.Decimal(14, 2)
+  productAmount      Decimal  @default(0) @db.Decimal(14, 2)
+  deliveryAmount     Decimal  @default(0) @db.Decimal(14, 2)
+  platformProductAmount Decimal @default(0) @db.Decimal(14, 2)
+  merchantProductAmount Decimal @default(0) @db.Decimal(14, 2)
+  merchantDeliveryAmount Decimal @default(0) @db.Decimal(14, 2)
+  currency           String   @default("XOF")
+  reference          String
+  reason             String
+  idempotencyKey     String   @unique
+  recordedById       String
+  confirmedAt        DateTime @default(now())
+  createdAt          DateTime @default(now())
+
+  order        Order        @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  recordedBy   User         @relation("CodRefundRecorder", fields: [recordedById], references: [id], onDelete: Restrict)
+  ledgerEntries LedgerEntry[]
+
+  @@index([orderId, confirmedAt])
+  @@map("cod_refunds")
 }
 
 model PaymentRefund {
