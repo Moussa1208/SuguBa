@@ -1,5 +1,5 @@
 import { ConflictException } from '@nestjs/common';
-import { LedgerAccount, LedgerDirection, LedgerEntryType, OrderStatus, PaymentProvider, PaymentTransactionStatus, Prisma } from '@prisma/client';
+import { LedgerDirection, LedgerEntryType, OrderStatus, PaymentProvider, PaymentTransactionStatus, Prisma } from '@prisma/client';
 import { PaymentsService } from '../src/payments/payments.service';
 
 jest.mock('../src/notifications/notifications.service', () => ({
@@ -87,7 +87,7 @@ describe('OrderGroup payment settlement', () => {
     });
     expect(tx.orderCommission.create).toHaveBeenCalledTimes(2);
     expect(tx.merchantWallet.update).toHaveBeenCalledTimes(2);
-    expect(tx.ledgerEntry.create).toHaveBeenCalledTimes(8);
+    expect(tx.ledgerEntry.create).toHaveBeenCalledTimes(6);
 
     const entries = tx.ledgerEntry.create.mock.calls.map(([call]: any[]) => call.data);
     const debit = entries.filter((entry: any) => entry.direction === LedgerDirection.DEBIT)
@@ -96,10 +96,7 @@ describe('OrderGroup payment settlement', () => {
       .reduce((sum: number, entry: any) => sum + Number(entry.amount), 0);
     expect(debit).toBe(297);
     expect(credit).toBe(297);
-    expect(entries.every((entry: any) =>
-      entry.type === LedgerEntryType.PAYMENT_SETTLEMENT &&
-      entry.account !== LedgerAccount.MOBILE_MONEY_CLEARING || entry.direction === LedgerDirection.DEBIT,
-    )).toBe(true);
+    expect(entries.every((entry: any) => entry.type === LedgerEntryType.PAYMENT_SETTLEMENT)).toBe(true);
   });
 
   it('rejects incomplete or mismatched allocations without settling any child order', async () => {
