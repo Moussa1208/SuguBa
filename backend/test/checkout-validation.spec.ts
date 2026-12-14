@@ -1,0 +1,34 @@
+import { PaymentMethod } from '@prisma/client';
+import { createCheckoutSchema } from '../src/common/validation/schemas';
+
+describe('createCheckoutSchema', () => {
+  const valid = {
+    idempotencyKey: 'checkout-2026-unique-0001',
+    paymentMethod: PaymentMethod.MOBILE_MONEY,
+    items: [
+      { variantId: 'variant-one', quantity: 2, expectedUnitPrice: 1000 },
+      { variantId: 'variant-two', quantity: 1, expectedTotalPrice: 2500 },
+    ],
+  };
+
+  it('accepts one checkout with items that may belong to different shops', () => {
+    expect(createCheckoutSchema.parse(valid).items).toHaveLength(2);
+  });
+
+  it('rejects duplicate variants', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid,
+      items: [...valid.items, { variantId: 'variant-one', quantity: 1 }],
+    })).toThrow();
+  });
+
+  it('requires a sufficiently long idempotency key', () => {
+    expect(() => createCheckoutSchema.parse({ ...valid, idempotencyKey: 'short' })).toThrow();
+  });
+
+  it('does not enable cash on delivery in this checkout lot', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid, paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
+    })).toThrow();
+  });
+});

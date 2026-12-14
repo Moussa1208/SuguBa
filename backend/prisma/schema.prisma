@@ -30,6 +30,7 @@ model User {
   driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
+  orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
@@ -374,9 +375,40 @@ model ProductVariant {
   @@map("product_variants")
 }
 
+enum OrderGroupStatus {
+  PENDING
+  COMPLETED
+  CANCELLED
+}
+
+model OrderGroup {
+  id                String           @id @default(uuid())
+  customerId        String
+  idempotencyKey    String           @unique
+  requestHash       String
+  status            OrderGroupStatus @default(PENDING)
+  paymentMethod     PaymentMethod
+  currency          String           @default("XOF")
+  subtotalProducts  Decimal          @default(0) @db.Decimal(14, 2)
+  discountAmount    Decimal          @default(0) @db.Decimal(14, 2)
+  deliveryFee       Decimal          @default(0) @db.Decimal(14, 2)
+  totalAmount       Decimal          @default(0) @db.Decimal(14, 2)
+  createdAt         DateTime         @default(now())
+  updatedAt         DateTime         @updatedAt
+
+  customer User    @relation("CustomerOrderGroups", fields: [customerId], references: [id], onDelete: Restrict)
+  orders   Order[]
+  promotionUsages PromotionUsage[]
+
+  @@index([customerId, createdAt])
+  @@index([status, createdAt])
+  @@map("order_groups")
+}
+
 model Order {
   id                         String                      @id @default(uuid())
   customerId                 String
+  orderGroupId               String?
   shopId                     String
   status                     OrderStatus                 @default(PENDING)
   paymentMethod              PaymentMethod
@@ -409,10 +441,12 @@ model Order {
   audits                     OrderAudit[]
   claims                     Claim[]
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
+  orderGroup                 OrderGroup?                 @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
   driver                      User?                       @relation("AssignedDriverOrders", fields: [driverId], references: [id], onDelete: SetNull)
   shop                       Shop                        @relation(fields: [shopId], references: [id])
 
+  @@index([orderGroupId])
   @@index([customerId, status])
   @@index([shopId, status])
   @@index([driverId, status])
@@ -585,13 +619,15 @@ model Promotion {
 model PromotionUsage {
   id             String   @id @default(uuid())
   promotionId    String
-  orderId        String   @unique
+  orderId        String?  @unique
+  orderGroupId   String?  @unique
   customerId     String
   codeSnapshot   String?
   discountAmount Decimal  @db.Decimal(14, 2)
   createdAt      DateTime @default(now())
   promotion      Promotion @relation(fields: [promotionId], references: [id], onDelete: Restrict)
-  order          Order     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order          Order?    @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderGroup     OrderGroup? @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
 
   @@index([promotionId, customerId])
   @@index([customerId, createdAt])
