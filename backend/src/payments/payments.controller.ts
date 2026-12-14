@@ -31,4 +31,15 @@ export class PaymentsController {
     }
     return this.payments.initiate(orderId, dto.provider, dto.phone, dto.idempotencyKey);
   }
+ 
+  @Post('order-groups/:groupId/payments')
+  async initiateOrderGroup(
+    @Param('groupId', ParseUUIDPipe) groupId: string,
+    @Body() dto: InitiatePaymentDto,
+    @CurrentUser() user: RequestUser,
+  ) {
+    return this.payments.initiateOrderGroup(
+      groupId, user.id, dto.provider, dto.phone, dto.idempotencyKey,
+    );
+  }
 }
