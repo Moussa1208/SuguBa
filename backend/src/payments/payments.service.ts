@@ -73,8 +73,8 @@ export class PaymentsService {
   ) {
     const adapter = this.adapters.get(provider);
     if (!adapter) throw new ServiceUnavailableException(`Le connecteur ${provider} n'est pas configuré.`);
-    const normalizedPhone = phone.replace(/[\\s()+-]/g, '');
-    if (!/^\\d{8,15}$/.test(normalizedPhone)) throw new BadRequestException('Numéro Mobile Money invalide.');
+    const normalizedPhone = phone.replace(/[\s()+-]/g, '');
+    if (!/^\d{8,15}$/.test(normalizedPhone)) throw new BadRequestException('Numéro Mobile Money invalide.');
     if (!/^[A-Za-z0-9._:-]{12,120}$/.test(idempotencyKey)) throw new BadRequestException('Clé idempotente invalide.');
 
     const group = await this.prisma.orderGroup.findUnique({
