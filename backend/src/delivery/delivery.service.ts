@@ -307,6 +307,9 @@ export class DeliveryService {
       }
       const order = collection.order;
       const commission = order.commission;
+      if (!commission || commission.status !== CommissionStatus.HELD) {
+        throw new ConflictException('Le séquestre commerçant est introuvable ou déjà libéré.');
+      }
       const wallet = await tx.merchantWallet.findUnique({ where: { shopId: order.shopId } });
       if (!wallet) throw new ConflictException('Portefeuille commerçant introuvable.');
       const walletUpdate = await tx.merchantWallet.updateMany({
