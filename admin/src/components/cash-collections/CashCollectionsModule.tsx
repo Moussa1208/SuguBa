@@ -91,7 +91,7 @@ export default function CashCollectionsModule() {
     </div>
     <div className="cash-collection-filters">
       <label>Statut<select value={status} onChange={e=>setStatus(e.target.value)}><option value="">Tous les statuts</option>{statuses.map(s=><option key={s} value={s}>{labels[s]}</option>)}</select></label>
-      <label>ID livreur<select value={driverId} onChange={e=>setDriverId(e.target.value)}><option value="">Tous les livreurs</option>{/* UUID entered below when needed */}</select><input aria-label="Identifiant UUID du livreur" placeholder="UUID du livreur" value={driverId} onChange={e=>setDriverId(e.target.value)} /></label>
+      <label>Filtrer par livreur<input aria-label="Identifiant UUID du livreur" placeholder="UUID du livreur" value={driverId} onChange={e=>setDriverId(e.target.value)} /></label>
       <label>Recherche<input value={search} onChange={e=>setSearch(e.target.value)} placeholder="Commande, collecte, boutique, livreur…" /></label>
     </div>
     {error&&<div className="error-box" role="alert">{error}</div>}
