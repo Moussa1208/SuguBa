@@ -64,6 +64,91 @@ export class PaymentsService {
     });
   }
 
+  async initiateOrderGroup(
+    orderGroupId: string,
+    customerId: string,
+    provider: PaymentProvider,
+    phone: string,
+    idempotencyKey: string,
+  ) {
+    const adapter = this.adapters.get(provider);
+    if (!adapter) throw new ServiceUnavailableException(`Le connecteur ${provider} n'est pas configuré.`);
+    const normalizedPhone = phone.replace(/[\\s()+-]/g, '');
+    if (!/^\\d{8,15}$/.test(normalizedPhone)) throw new BadRequestException('Numéro Mobile Money invalide.');
+    if (!/^[A-Za-z0-9._:-]{12,120}$/.test(idempotencyKey)) throw new BadRequestException('Clé idempotente invalide.');
+
+    const group = await this.prisma.orderGroup.findUnique({
+      where: { id: orderGroupId },
+      include: { orders: { orderBy: { id: 'asc' } } },
+    });
+    if (!group) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.customerId !== customerId) throw new NotFoundException('Commande groupée introuvable.');
+    if (group.paymentMethod !== 'MOBILE_MONEY' || group.status !== 'PENDING') {
+      throw new ConflictException('Cette commande groupée ne peut plus être payée.');
+    }
+    if (!group.orders.length || group.orders.some(order => order.status !== OrderStatus.PENDING || order.paymentMethod !== 'MOBILE_MONEY')) {
+      throw new ConflictException('Toutes les commandes boutique doivent être en attente de paiement Mobile Money.');
+    }
+
+    const allocationTotal = group.orders.reduce((sum, order) => sum.add(order.totalAmount), new Prisma.Decimal(0));
+    if (allocationTotal.lte(0) || !allocationTotal.equals(group.totalAmount)) {
+      throw new ConflictException('Le total des commandes boutiques ne correspond pas au total du checkout.');
+    }
+    const amount = Number(group.totalAmount.toFixed(0));
+    if (!Number.isSafeInteger(amount) || amount <= 0) throw new BadRequestException('Montant du paiement invalide.');
+
+    const transaction = await this.prisma.$transaction(async tx => {
+      const existing = await tx.paymentTransaction.findUnique({ where: { idempotencyKey } });
+      if (existing) {
+        if (existing.orderGroupId !== group.id || existing.orderId !== null ||
+            existing.provider !== provider || existing.phone !== normalizedPhone ||
+            !existing.amount.equals(new Prisma.Decimal(amount))) {
+          throw new ConflictException('Clé idempotente déjà utilisée pour une autre demande de paiement.');
+        }
+        return tx.paymentTransaction.findUniqueOrThrow({
+          where: { id: existing.id }, include: { allocations: true },
+        });
+      }
+      const otherActive = await tx.paymentTransaction.findFirst({
+        where: {
+          orderGroupId: group.id,
+          status: { in: [PaymentTransactionStatus.PENDING, PaymentTransactionStatus.PROCESSING, PaymentTransactionStatus.PAID] },
+        },
+      });
+      if (otherActive) throw new ConflictException('Un paiement existe déjà pour cette commande groupée.');
+      const created = await tx.paymentTransaction.create({
+        data: {
+          orderGroupId: group.id, provider, amount: new Prisma.Decimal(amount),
+          phone: normalizedPhone, idempotencyKey, currency: 'XOF',
+          allocations: {
+            create: group.orders.map(order => ({
+              orderId: order.id, amount: new Prisma.Decimal(order.totalAmount), currency: 'XOF',
+            })),
+          },
+        },
+      });
+      return tx.paymentTransaction.findUniqueOrThrow({
+        where: { id: created.id }, include: { allocations: true },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+
+    if (transaction.status === PaymentTransactionStatus.PAID || transaction.checkoutUrl) return transaction;
+    const checkout = await adapter.initiate({
+      transactionId: transaction.id, orderGroupId: group.id, amount,
+      currency: 'XOF', phone: normalizedPhone,
+      callbackUrl: process.env.PAYMENT_WEBHOOK_BASE_URL ?? '',
+    });
+    return this.prisma.paymentTransaction.update({
+      where: { id: transaction.id },
+      data: {
+        status: PaymentTransactionStatus.PROCESSING,
+        providerReference: checkout.providerReference,
+        checkoutUrl: checkout.checkoutUrl,
+      },
+      include: { allocations: true },
+    });
+  }
+
   /** Call only after the provider-specific adapter has authenticated the raw webhook. */
   async settleVerifiedEvent(provider: PaymentProvider, event: {
     deduplicationKey: string; externalTransactionId: string; providerReference?: string;
