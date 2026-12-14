@@ -1,0 +1,78 @@
+# Procédure opérationnelle — paiement à la livraison (COD)
+
+Cette procédure décrit le traitement des espèces collectées par un livreur pour une commande payée à la livraison. Les montants sont exprimés en FCFA (XOF).
+
+## Règles métier
+
+- Une collecte est créée lors de l'affectation d'un livreur à une commande COD.
+- Chaque commande enfant possède sa propre collecte, même dans un panier multi-boutiques.
+- Le livreur déclare le montant réellement encaissé. Il ne peut ni modifier le montant attendu ni vérifier sa propre collecte.
+- Une déclaration partielle ne rend pas la commande payée et ne déclenche aucun versement commerçant.
+- Seul un administrateur peut traiter les écarts, vérifier une collecte et enregistrer la remise physique des espèces à SuguBa.
+- La commande devient payée uniquement après remise complète et enregistrée des espèces.
+- La vérification place les parts commerçant et plateforme en attente. La remise transfère la part commerçant vers son solde disponible et reconnaît la part plateforme.
+- Une collecte déclarée, partielle, litigieuse, vérifiée ou remise ne peut pas être réaffectée à un autre livreur par le flux normal.
+
+## Cycle de traitement
+
+| Étape | Acteur | Action / endpoint | Résultat attendu |
+|---|---|---|---|
+| Affectation | Gestionnaire autorisé de la boutique | Affecter un livreur via le flux de gestion des commandes | Collecte créée en `PENDING`, montant attendu égal au total de la commande |
+| Encaissement | Livreur affecté | `POST /delivery/orders/:orderId/cash-collection/declaration` avec `amount` et éventuellement `note` | `DECLARED` si montant complet, `PARTIAL` si montant inférieur |
+| Régularisation | Administrateur | `POST /delivery/orders/cash-collections/:id/adjustments` avec `amount`, `reason`, éventuellement `reference` | Historique de régularisation ; retour à `DECLARED` lorsque le total atteint exactement le montant attendu |
+| Litige | Administrateur | `POST /delivery/orders/cash-collections/:id/dispute` avec `reason` | Collecte en `DISPUTED`, traitement de vérification suspendu |
+| Vérification | Administrateur | `POST /delivery/orders/cash-collections/:id/verify` | Contrôle des montants et de la répartition ; collecte `VERIFIED`, commission `HELD` |
+| Remise physique | Administrateur recevant les espèces | `POST /delivery/orders/cash-collections/:id/remittance` avec `amount` et éventuellement `reference` | Collecte `REMITTED`, commande payée, commission `EARNED`, part commerçant disponible |
+
+## Consultation administrative
+
+- Liste paginée : `GET /delivery/orders/cash-collections`
+- Filtres disponibles : `status`, `driverId`, `from`, `to`, `page`, `limit`, `search`.
+- Détail et historique : `GET /delivery/orders/cash-collections/:id`.
+- Les routes sont protégées par authentification et contrôle du rôle administrateur dans le service.
+
+## Contrôles avant vérification
+
+L'administrateur doit confirmer :
+
+1. La commande est bien en paiement à la livraison, livrée et encore impayée.
+2. Le montant déclaré, le montant attendu et le total de commande concordent.
+3. Les valeurs financières sont des montants entiers FCFA sûrs et non négatifs.
+4. La remise éventuelle a été enregistrée dans l'historique des ajustements.
+5. La somme des parts commerçant et plateforme est exactement égale au montant encaissé.
+
+Toute incohérence bloque la vérification. Ne pas corriger directement les soldes ou les lignes du journal en base.
+
+## Contrôles avant remise
+
+- La collecte doit être `VERIFIED`.
+- La commission doit être `HELD`.
+- Le montant remis doit être égal au montant attendu.
+- Le livreur doit avoir déclaré le montant complet.
+- La commande doit toujours être livrée et impayée.
+- La remise physique doit être constatée avant d'appeler l'endpoint de remise.
+
+## Traitement des exceptions
+
+- **Montant partiel :** enregistrer chaque complément avec une justification. Ne pas vérifier tant que le total attendu n'est pas atteint.
+- **Écart contesté :** placer la collecte en litige et conserver le motif. Résoudre et documenter avant de reprendre le flux.
+- **Commande modifiée ou déjà payée :** ne pas forcer l'opération ; recharger la fiche et faire examiner l'écart.
+- **Double clic / nouvelle tentative :** les transitions sont conditionnelles et exécutées dans des transactions sérialisables. Une opération déjà réalisée doit être consultée, pas rejouée manuellement.
+- **Échec technique :** vérifier le statut de la collecte, le journal et l'historique avant toute nouvelle tentative.
+
+## Recette minimale avant mise en production
+
+- Une commande COD mono-boutique avec déclaration complète, vérification et remise.
+- Un panier multi-boutiques avec deux commandes enfants et deux collectes distinctes.
+- Une déclaration partielle suivie de plusieurs ajustements jusqu'au montant exact.
+- Un litige sur déclaration partielle et sa résolution documentée.
+- Une tentative de réaffectation après déclaration.
+- Une double tentative de vérification et de remise.
+- Une tentative de remise avec montant incorrect ou commande non livrée.
+- La vérification des soldes commerçant et des écritures du journal après chaque scénario.
+
+## Limites connues
+
+- Les contrôles automatisés CI valident les tests et analyses du dépôt, mais ne remplacent pas une recette d'intégration sur une base PostgreSQL de test avec migrations appliquées.
+- L'interface d'administration dédiée à la gestion des collectes fait partie du lot d'interface ultérieur.
+- Ce flux couvre le COD ; l'intégration des opérateurs Mobile Money dépend toujours des documentations et accès API fournisseurs.
