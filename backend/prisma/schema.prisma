@@ -38,6 +38,7 @@ model User {
   driverCashCollections CashCollection[] @relation("CashCollectionDriver")
   verifiedCashCollections CashCollection[] @relation("CashCollectionVerifier")
   receivedCashRemittances CashCollection[] @relation("CashCollectionReceiver")
+  cashCollectionDisputes CashCollection[] @relation("CashCollectionDisputer")
   cashCollectionAdjustments CashCollectionAdjustment[]
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
   driverDocuments      DriverDocument[]
@@ -935,6 +936,7 @@ model CashCollection {
   driver     User   @relation("CashCollectionDriver", fields: [driverId], references: [id], onDelete: Restrict)
   verifier   User?  @relation("CashCollectionVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
   receiver   User?  @relation("CashCollectionReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
+  disputer   User?  @relation("CashCollectionDisputer", fields: [disputedById], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
   adjustments CashCollectionAdjustment[]
 
