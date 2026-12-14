@@ -38,6 +38,7 @@ model User {
   driverCashCollections CashCollection[] @relation("CashCollectionDriver")
   verifiedCashCollections CashCollection[] @relation("CashCollectionVerifier")
   receivedCashRemittances CashCollection[] @relation("CashCollectionReceiver")
+  cashCollectionAdjustments CashCollectionAdjustment[]
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
   driverDocuments      DriverDocument[]
   performedDriverAudits DriverAudit[]     @relation("DriverAuditActor")
@@ -935,11 +936,31 @@ model CashCollection {
   verifier   User?  @relation("CashCollectionVerifier", fields: [verifiedById], references: [id], onDelete: Restrict)
   receiver   User?  @relation("CashCollectionReceiver", fields: [receivedById], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
+  adjustments CashCollectionAdjustment[]
 
   @@index([driverId, status, createdAt])
   @@index([status, declaredAt])
   @@index([status, remittedAt])
   @@map("cash_collections")
+}
+
+
+model CashCollectionAdjustment {
+  id             String        @id @default(uuid())
+  cashCollectionId String
+  recordedById   String
+  amount         Decimal       @db.Decimal(14, 2)
+  currency       String        @default("XOF")
+  reason         String
+  reference      String?
+  createdAt      DateTime      @default(now())
+
+  cashCollection CashCollection @relation(fields: [cashCollectionId], references: [id], onDelete: Restrict)
+  recordedBy     User           @relation(fields: [recordedById], references: [id], onDelete: Restrict)
+
+  @@index([cashCollectionId, createdAt])
+  @@index([recordedById, createdAt])
+  @@map("cash_collection_adjustments")
 }
 
 model LedgerEntry {
