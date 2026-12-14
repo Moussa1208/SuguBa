@@ -393,8 +393,8 @@ export class OrdersService {
     });
 
     if (!shop) throw new NotFoundException('Boutique introuvable.');
-    if (dto.paymentMethod !== 'MOBILE_MONEY') {
-      throw new BadRequestException('Le paiement à la livraison est désactivé. Utilisez Mobile Money.');
+    if (dto.paymentMethod !== 'MOBILE_MONEY' && dto.paymentMethod !== 'CASH_ON_DELIVERY') {
+      throw new BadRequestException('Mode de paiement non pris en charge.');
     }
     if (!isShopPublic(shop)) {
       throw new ForbiddenException('Cette boutique n’est pas publiquement disponible.');
@@ -659,6 +659,12 @@ export class OrdersService {
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      if (order.paymentMethod === 'CASH_ON_DELIVERY' && !driverId) {
+        await tx.cashCollection.updateMany({
+          where: { orderId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
+      }
       if (order.paymentMethod === 'CASH_ON_DELIVERY' && driverId) {
         await tx.cashCollection.upsert({
           where: { orderId },
@@ -823,6 +829,12 @@ export class OrdersService {
             data: { stockQty: { increment: item.quantity } },
           });
         }
+
+        // A cancelled, unpaid COD order must not leave an actionable driver cash collection behind.
+        await tx.cashCollection.updateMany({
+          where: { orderId, status: 'PENDING' },
+          data: { status: 'CANCELLED' },
+        });
 
         return tx.order.findUnique({
           where: { id: orderId },
