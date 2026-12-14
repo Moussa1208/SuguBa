@@ -22,6 +22,7 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
   const [status, setStatus] = useState<ClaimStatus | ''>('');
   const [priority, setPriority] = useState<ClaimPriority | ''>('');
   const [category, setCategory] = useState<ClaimCategory | ''>('');
+  const [assigneeFilter, setAssigneeFilter] = useState('');
   const [resolving, setResolving] = useState<Claim | null>(null);
   const [message, setMessage] = useState('');
   const [internal, setInternal] = useState(false);
@@ -40,13 +41,13 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
   const load = useCallback(async () => {
     setLoading(true); setError('');
     try {
-      const result = await claimsApi.list({ page: 1, limit: 50, customerId, status: status || undefined, priority: priority || undefined, category: category || undefined, q: search });
+      const result = await claimsApi.list({ page: 1, limit: 50, customerId, status: status || undefined, priority: priority || undefined, category: category || undefined, assignedToId: assigneeFilter || undefined, q: search });
       setClaims(result.items);
       setSelected(null);
     } catch (reason) {
       setClaims([]); setSelected(null); setError(reason instanceof Error ? reason.message : 'Chargement des réclamations impossible.');
     } finally { setLoading(false); }
-  }, [customerId, status, priority, category, search]);
+  }, [customerId, status, priority, category, assigneeFilter, search]);
 
   useEffect(() => { void load(); }, [load]);
 
@@ -90,12 +91,14 @@ export default function ClaimsCenter({ compact = false, customerId, canManage = 
       <label>Statut <select value={status} onChange={(event) => setStatus(event.target.value as ClaimStatus | '')}><option value="">Tous les statuts</option><option value="OPEN">Ouvertes</option><option value="IN_PROGRESS">En cours</option><option value="WAITING_CUSTOMER">En attente client</option><option value="RESOLVED">Résolues</option><option value="REJECTED">Rejetées</option><option value="CLOSED">Clôturées</option></select></label>
       <label>Priorité <select value={priority} onChange={(event) => setPriority(event.target.value as ClaimPriority | '')}><option value="">Toutes</option><option value="URGENT">Urgente</option><option value="HIGH">Élevée</option><option value="NORMAL">Normale</option><option value="LOW">Faible</option></select></label>
       <label>Catégorie <select value={category} onChange={(event) => setCategory(event.target.value as ClaimCategory | '')}><option value="">Toutes</option><option value="ORDER">Commande</option><option value="PAYMENT">Paiement</option><option value="DELIVERY">Livraison</option><option value="PRODUCT">Produit</option><option value="OTHER">Autre</option></select></label>
+      {canAssign && <label>Responsable <select value={assigneeFilter} onChange={(event) => setAssigneeFilter(event.target.value)} disabled={loadingAdmins}><option value="">Tous les responsables</option><option value="UNASSIGNED">Non attribuées</option>{admins.map((admin) => <option key={admin.id} value={admin.id}>{admin.name}</option>)}</select></label>}
       <span>{claims.length} réclamation(s)</span>
     </div>
     {error && <div className="error-box" role="alert">{error}</div>}
     {loading ? <div className="empty-state">Chargement des réclamations…</div> : claims.length === 0 ? <div className="empty-state">Aucune réclamation ne correspond à ces filtres.</div> :
       <div className="claims-layout"><div className="claims-list">{claims.map((claim) => <button type="button" key={claim.id} className={selected?.id === claim.id ? 'claim-list-item selected' : 'claim-list-item'} onClick={() => void openClaim(claim)}>
         <strong>{claim.subject}</strong><span>{claim.customer?.name ?? claim.customerId}</span>
+        <span className="claims-assignee">{claim.assignedTo?.name ?? 'Non attribuée'}</span>
         <span className={`claim-priority priority-${claim.priority.toLowerCase()}`}>{priorityLabels[claim.priority]} · {categoryLabels[claim.category]}</span>
         <ClaimStatusBadge status={claim.status}/><small>{new Date(claim.createdAt).toLocaleString('fr-FR')}</small>
       </button>)}</div>
