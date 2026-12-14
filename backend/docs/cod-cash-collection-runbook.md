@@ -4,6 +4,7 @@ Cette procédure décrit le traitement des espèces collectées par un livreur p
 
 ## Règles métier
 
+- Les commandes mono-boutique (`POST /orders`) et les paniers multi-boutiques (`POST /orders/checkout`) acceptent le COD.
 - Une collecte est créée lors de l'affectation d'un livreur à une commande COD.
 - Chaque commande enfant possède sa propre collecte, même dans un panier multi-boutiques.
 - Le livreur déclare le montant réellement encaissé. Il ne peut ni modifier le montant attendu ni vérifier sa propre collecte.
@@ -12,11 +13,13 @@ Cette procédure décrit le traitement des espèces collectées par un livreur p
 - La commande devient payée uniquement après remise complète et enregistrée des espèces.
 - La vérification place les parts commerçant et plateforme en attente. La remise transfère la part commerçant vers son solde disponible et reconnaît la part plateforme.
 - Une collecte déclarée, partielle, litigieuse, vérifiée ou remise ne peut pas être réaffectée à un autre livreur par le flux normal.
+- L'annulation d'une commande non payée et le retrait d'un livreur annulent sa collecte encore `PENDING` ; les collectes déjà déclarées ne sont pas effacées.
 
 ## Cycle de traitement
 
 | Étape | Acteur | Action / endpoint | Résultat attendu |
 |---|---|---|---|
+| Création | Client | `POST /orders` (mono-boutique) ou `POST /orders/checkout` (multi-boutiques) avec `paymentMethod: CASH_ON_DELIVERY` | Commande créée impayée ; aucun paiement Mobile Money simulé |
 | Affectation | Gestionnaire autorisé de la boutique | Affecter un livreur via le flux de gestion des commandes | Collecte créée en `PENDING`, montant attendu égal au total de la commande |
 | Encaissement | Livreur affecté | `POST /delivery/orders/:orderId/cash-collection/declaration` avec `amount` et éventuellement `note` | `DECLARED` si montant complet, `PARTIAL` si montant inférieur |
 | Régularisation | Administrateur | `POST /delivery/orders/cash-collections/:id/adjustments` avec `amount`, `reason`, éventuellement `reference` | Historique de régularisation ; retour à `DECLARED` lorsque le total atteint exactement le montant attendu |
@@ -56,6 +59,7 @@ Toute incohérence bloque la vérification. Ne pas corriger directement les sold
 
 - **Montant partiel :** enregistrer chaque complément avec une justification. Ne pas vérifier tant que le total attendu n'est pas atteint.
 - **Écart contesté :** placer la collecte en litige et conserver le motif. Résoudre et documenter avant de reprendre le flux.
+- **Commande annulée avant encaissement :** la collecte `PENDING` est annulée avec la commande ; une collecte déjà déclarée doit être examinée et n'est pas réinitialisée.
 - **Commande modifiée ou déjà payée :** ne pas forcer l'opération ; recharger la fiche et faire examiner l'écart.
 - **Double clic / nouvelle tentative :** les transitions sont conditionnelles et exécutées dans des transactions sérialisables. Une opération déjà réalisée doit être consultée, pas rejouée manuellement.
 - **Échec technique :** vérifier le statut de la collecte, le journal et l'historique avant toute nouvelle tentative.
