@@ -85,7 +85,7 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(result?.status).toBe('DECLARED');
   });
 
-  it('rolls back an adjustment when another operation changes the collection first', async () => {
+  it('rejects an adjustment when another operation changes the collection first', async () => {
     const collection = {
       id: 'collection-1',
       status: 'PARTIAL',
@@ -224,6 +224,51 @@ describe('COD cash collection disputes and adjustments', () => {
     await expect(service.verifyCashCollection(admin, collection.id))
       .rejects.toBeInstanceOf(ConflictException);
     expect(tx.orderCommission.create).not.toHaveBeenCalled();
+  });
+
+  it('rejects verification when another operation changes the collection before its compare-and-set', async () => {
+    const collection = {
+      id: 'collection-1',
+      status: 'DECLARED',
+      collectedAmount: new Prisma.Decimal(5000),
+      expectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        status: 'DELIVERED',
+        paidAt: null,
+        subtotalProducts: new Prisma.Decimal(5000),
+        discountAmount: new Prisma.Decimal(0),
+        deliveryFee: new Prisma.Decimal(0),
+        totalAmount: new Prisma.Decimal(5000),
+      },
+    };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn()
+          .mockResolvedValueOnce(collection)
+          .mockResolvedValueOnce({ id: collection.id, status: 'DISPUTED' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      orderCommission: { create: jest.fn().mockResolvedValue({
+        id: 'commission-1',
+        netMerchantAmount: new Prisma.Decimal(4250),
+        netPlatformAmount: new Prisma.Decimal(750),
+      }) },
+      merchantWallet: { upsert: jest.fn().mockResolvedValue({ id: 'wallet-1' }) },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.verifyCashCollection(admin, collection.id))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: collection.id, status: 'DECLARED' },
+    }));
+    expect(tx.cashCollection.updateMany).toHaveReturnedWith({ count: 0 });
   });
 
   it('records the cash remittance in the order audit after successful settlement', async () => {
