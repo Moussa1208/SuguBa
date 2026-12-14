@@ -21,3 +21,24 @@
 .pay-status.failed { background: #fee2e2; color: #991b1b; }
 @media (max-width: 1150px) { .payments-layout { grid-template-columns: 1fr; } .payment-detail-panel { position: static; max-height: none; } }
 @media (max-width: 760px) { .payments-kpis { grid-template-columns: repeat(2,minmax(0,1fr)); } .payment-filters { grid-template-columns: repeat(2,minmax(0,1fr)); } .payments-status-line { gap: 10px; } }
+
+.payments-view-tabs { display: flex; flex-wrap: wrap; gap: 8px; border-bottom: 1px solid #e2e8f0; }
+.payments-view-tabs button { border: 0; border-bottom: 2px solid transparent; background: transparent; color: #64748b; padding: 11px 14px; font: inherit; font-weight: 650; cursor: pointer; }
+.payments-view-tabs button.is-active { color: #111827; border-bottom-color: #fbbf24; }
+.manual-payments-panel { display: grid; gap: 16px; }
+.manual-payment-filters { display: flex; flex-wrap: wrap; gap: 12px; }
+.manual-payment-filters label { display: flex; flex-direction: column; gap: 6px; min-width: 190px; color: #475569; font-size: .85rem; font-weight: 600; }
+.manual-payment-filters select { border: 1px solid #dbe3f0; border-radius: 9px; padding: 9px 10px; background: #f8fafc; }
+.manual-payments-layout { display: grid; grid-template-columns: minmax(0,1.6fr) minmax(300px,.9fr); gap: 18px; align-items: start; }
+.manual-payments-list { min-width: 0; }
+.manual-payment-review { display: grid; gap: 14px; border: 1px solid #e2e8f0; border-radius: 14px; padding: 16px; background: #fbfdff; }
+.manual-review-amount { display: flex; flex-direction: column; gap: 4px; color: #64748b; font-size: .85rem; }
+.manual-review-amount strong { color: #0f172a; font-size: 1.65rem; }
+.manual-status { display: inline-flex; align-items: center; border-radius: 999px; padding: 5px 9px; background: #fef3c7; color: #92400e; font-size: .78rem; font-weight: 700; white-space: nowrap; }
+.manual-status.approved { background: #dcfce7; color: #166534; }
+.manual-status.rejected { background: #fee2e2; color: #991b1b; }
+.manual-review-actions { display: grid; gap: 8px; }
+.manual-review-actions button { width: 100%; }
+.manual-payment-review .detail-grid { grid-template-columns: 1fr; }
+@media (max-width: 1150px) { .manual-payments-layout { grid-template-columns: 1fr; } }
+@media (max-width: 760px) { .payments-view-tabs { overflow-x: auto; flex-wrap: nowrap; } .payments-view-tabs button { white-space: nowrap; } }
