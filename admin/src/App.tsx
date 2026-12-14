@@ -8,6 +8,7 @@ import OrdersModule from './components/orders/OrdersModule';
 import FinanceModule from './components/finance/FinanceModule';
 import PromotionsModule from './components/promotions/PromotionsModule';
 import PaymentsModule from './components/payments/PaymentsModule';
+import CashCollectionsModule from './components/cash-collections/CashCollectionsModule';
 import UsersModule from './components/users/UsersModule';
 import UsersDetails from './components/users/UserDetails';
 import ModularUserForm from './components/users/UserForm';
@@ -488,6 +489,7 @@ function App() {
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'cash-collections' as const, label: 'Encaissements COD', icon: '▣' }] : []),
 
   ];
 
