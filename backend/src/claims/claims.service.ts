@@ -24,6 +24,7 @@ type ClaimListInput = {
   category?: ClaimCategory;
   q?: string;
   customerId?: string;
+  assignedToId?: string;
 };
 
 @Injectable()
@@ -68,6 +69,7 @@ export class ClaimsService {
       ...(query.priority ? { priority: query.priority } : {}),
       ...(query.category ? { category: query.category } : {}),
       ...(query.customerId ? { customerId: query.customerId } : {}),
+      ...(query.assignedToId ? { assignedToId: query.assignedToId === 'UNASSIGNED' ? null : query.assignedToId } : {}),
       ...(query.q ? {
         OR: [
           { subject: { contains: query.q, mode: 'insensitive' as const } },
