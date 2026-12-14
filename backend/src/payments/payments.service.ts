@@ -144,6 +144,7 @@ export class PaymentsService {
       }
 
       const order = payment.order;
+      if (!order) throw new BadRequestException('Cette transaction parent doit être réglée via le workflow OrderGroup.');
       if (order.status !== OrderStatus.PENDING) throw new ConflictException('La commande n’est plus en attente de paiement.');
 
       const commissionSetting = await tx.platformCommissionSetting.findUnique({ where: { id: 'global' } });
@@ -222,7 +223,7 @@ export class PaymentsService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
     if (settlement.paid) {
       const paymentRecord = await this.prisma.paymentTransaction.findUnique({ where: { id: event.transactionId }, select: { orderId: true } });
-      const paidOrder = paymentRecord ? await this.prisma.order.findUnique({ where: { id: paymentRecord.orderId }, select: { id: true, shopId: true } }) : null;
+      const paidOrder = paymentRecord?.orderId ? await this.prisma.order.findUnique({ where: { id: paymentRecord.orderId }, select: { id: true, shopId: true } }) : null;
       if (paidOrder) await notifyShopMembers(this.prisma, paidOrder.shopId, PERMISSIONS.wallets.view_transactions, { type: 'PAYMENT_CONFIRMED', title: 'Paiement confirmé', message: `Le paiement de la commande ${paidOrder.id.slice(0, 8)} a été confirmé.`, link: '/orders' });
     }
     return settlement;
