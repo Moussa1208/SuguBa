@@ -1,4 +1,3 @@
-import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -26,7 +25,10 @@ void main() {
       ),
     );
 
-    expect(find.byType(MaterialApp), findsOneWidget);
+    expect(
+      find.byWidgetPredicate((widget) => widget.runtimeType.toString() == 'MaterialApp'),
+      findsOneWidget,
+    );
     expect(find.text('SuguBa Livreur'), findsOneWidget);
   });
 }
