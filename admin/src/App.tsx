@@ -1333,6 +1333,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   const variant = product?.variants[0];
   const [files, setFiles] = useState<File[]>([]);
   const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(product?.slug));
+  const [validationError, setValidationError] = useState('');
   const [form, setForm] = useState({
     shopId: product?.shopId ?? shops[0]?.id ?? '',
     categoryId: product?.categoryId ?? '',
@@ -1349,11 +1350,21 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   );
   const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const submit = async () => {
+    const normalizedName = form.name.trim();
+    const finalSlug = (form.slug.trim() || makeSlug(normalizedName)).slice(0, 120);
+    if (normalizedName.length < 2) {
+      setValidationError('Le nom du produit doit contenir au moins 2 caractères (hors espaces).');
+      return;
+    }
+    if (finalSlug.length < 2) {
+      setValidationError('Le slug doit contenir au moins 2 caractères. Saisissez un nom de produit valide.');
+      return;
+    }
+    setValidationError('');
     const uploaded = product ? [] : await uploadImages(files);
-    const finalSlug = (form.slug.trim() || makeSlug(form.name)).slice(0, 120);
     if (product) {
       onSubmit({
-        name: form.name.trim(),
+        name: normalizedName,
         slug: finalSlug,
         description: form.description,
         minOrderQty: Number(form.minOrderQty),
@@ -1376,6 +1387,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   };
   return (
     <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
+      {validationError && <div className="form-wide error-box" role="alert">{validationError}</div>}
       {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(!slugManuallyEdited ? { slug: makeSlug(e.target.value) } : {}) })} /></label>
       <label>Catégorie<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
