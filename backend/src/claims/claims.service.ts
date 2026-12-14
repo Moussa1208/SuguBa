@@ -108,16 +108,28 @@ export class ClaimsService {
 
   async assign(id: string, assigneeId: string | null, actor: RequestUser) {
     const claim = await this.findOne(id);
+    let assignee: { id: string; name: string; role: Role; status: string } | null = null;
     if (assigneeId) {
-      const assignee = await this.prisma.user.findUnique({ where: { id: assigneeId }, select: { id: true, role: true, status: true } });
+      assignee = await this.prisma.user.findUnique({
+        where: { id: assigneeId },
+        select: { id: true, name: true, role: true, status: true },
+      });
       if (!assignee || assignee.role !== Role.ADMIN || assignee.status !== 'ACTIVE') {
         throw new BadRequestException('Le responsable doit être un administrateur actif.');
       }
     }
+    const previousAssignee = claim.assignedTo?.name ?? null;
+    const nextAssignee = assignee?.name ?? null;
     await this.prisma.$transaction([
       this.prisma.claim.update({ where: { id }, data: { assignedToId: assigneeId } }),
       this.prisma.claimAudit.create({
-        data: { claimId: id, actorId: actor.id, action: assigneeId ? 'ASSIGNED' : 'UNASSIGNED', note: assigneeId ? 'Réclamation affectée.' : 'Affectation retirée.', details: { assignedToId: assigneeId } },
+        data: {
+          claimId: id,
+          actorId: actor.id,
+          action: assigneeId ? (claim.assignedToId ? 'REASSIGNED' : 'ASSIGNED') : 'UNASSIGNED',
+          note: `Responsable : ${previousAssignee ?? 'Non attribuée'} → ${nextAssignee ?? 'Non attribuée'}.`,
+          details: { previousAssignedToId: claim.assignedToId, assignedToId: assigneeId },
+        },
       }),
     ]);
     if (assigneeId && assigneeId !== actor.id) {
