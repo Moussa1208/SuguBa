@@ -43,6 +43,8 @@ describe('AdminPaymentsController provider supervision', () => {
     ]);
     const result = await controller.providers(admin);
     const orange = result.providers.find((item: any) => item.provider === PaymentProvider.ORANGE_MONEY);
+    expect(orange).toBeDefined();
+    if (!orange) throw new Error('Orange Money provider status missing.');
 
     expect(orange.latestEvents).toHaveLength(1);
     expect(orange.latestEvents[0].status).toBe(WebhookEventStatus.PROCESSED);
