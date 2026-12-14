@@ -929,6 +929,8 @@ model CashCollection {
   verifiedById        String?
   remittedAt          DateTime?
   receivedById        String?
+  disputedAt          DateTime?
+  disputedById        String?
   createdAt           DateTime             @default(now())
   updatedAt           DateTime             @updatedAt
 
