@@ -400,6 +400,7 @@ model OrderGroup {
 
   customer User    @relation("CustomerOrderGroups", fields: [customerId], references: [id], onDelete: Restrict)
   orders   Order[]
+  paymentTransactions PaymentTransaction[]
   promotionUsages PromotionUsage[]
   manualPaymentSubmissions ManualPaymentSubmission[]
 
@@ -437,6 +438,7 @@ model Order {
   driverId                   String?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
+  paymentAllocations         PaymentAllocation[]
   manualPaymentSubmissions   ManualPaymentSubmission[]
   promotionUsage             PromotionUsage?
   commission                 OrderCommission?
@@ -791,7 +793,8 @@ model ManualPaymentSubmission {
 
 model PaymentTransaction {
   id                    String                   @id @default(uuid())
-  orderId               String
+  orderId               String?
+  orderGroupId          String?
   provider              PaymentProvider
   status                PaymentTransactionStatus @default(PENDING)
   amount                Decimal                  @db.Decimal(14, 2)
@@ -806,7 +809,9 @@ model PaymentTransaction {
   createdAt             DateTime                 @default(now())
   updatedAt             DateTime                 @updatedAt
 
-  order         Order                 @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  order         Order?                @relation(fields: [orderId], references: [id], onDelete: Restrict)
+  orderGroup    OrderGroup?            @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
+  allocations   PaymentAllocation[]
   refunds       PaymentRefund[]
   webhookEvents PaymentWebhookEvent[]
   reconciliationLines PaymentReconciliationLine[]
@@ -814,8 +819,25 @@ model PaymentTransaction {
 
   @@unique([provider, externalTransactionId])
   @@index([orderId, status])
+  @@index([orderGroupId, status])
   @@index([provider, createdAt])
   @@map("payment_transactions")
+}
+
+model PaymentAllocation {
+  id                   String   @id @default(uuid())
+  paymentTransactionId String
+  orderId              String
+  amount               Decimal  @db.Decimal(14, 2)
+  currency             String   @default("XOF")
+  createdAt            DateTime @default(now())
+
+  paymentTransaction PaymentTransaction @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  order              Order              @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([paymentTransactionId, orderId])
+  @@index([orderId])
+  @@map("payment_allocations")
 }
 
 model PlatformCommissionSetting {
