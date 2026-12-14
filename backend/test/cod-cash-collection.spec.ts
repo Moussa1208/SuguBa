@@ -180,6 +180,70 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(tx.orderCommission.create).not.toHaveBeenCalled();
   });
 
+  it('records the cash remittance in the order audit after successful settlement', async () => {
+    const commission = {
+      id: 'commission-1',
+      status: 'HELD',
+      netMerchantAmount: new Prisma.Decimal(4000),
+      netPlatformAmount: new Prisma.Decimal(1000),
+    };
+    const collection = {
+      id: 'collection-1',
+      status: 'VERIFIED',
+      expectedAmount: new Prisma.Decimal(5000),
+      collectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        orderGroupId: null,
+        paymentMethod: 'CASH_ON_DELIVERY',
+        status: 'DELIVERED',
+        paidAt: null,
+        commission,
+      },
+    };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn()
+          .mockResolvedValueOnce(collection)
+          .mockResolvedValueOnce({ id: collection.id, status: 'REMITTED' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'wallet-1',
+          pendingBalance: new Prisma.Decimal(4000),
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.remitCashCollection(admin, collection.id, 5000, 'REC-2026-001'))
+      .resolves.toEqual({ id: collection.id, status: 'REMITTED' });
+
+    expect(tx.ledgerEntry.create).toHaveBeenCalledTimes(6);
+    expect(tx.orderAudit.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        orderId: 'order-1',
+        actorId: admin.id,
+        action: 'COD_CASH_REMITTED',
+        details: expect.objectContaining({
+          cashCollectionId: collection.id,
+          amount: 5000,
+          currency: 'XOF',
+          reference: 'REC-2026-001',
+        }),
+      }),
+    });
+  });
+
   it('rolls back remittance if the order changes before the paid-state compare-and-set', async () => {
     const commission = {
       id: 'commission-1',
