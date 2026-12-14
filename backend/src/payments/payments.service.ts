@@ -265,7 +265,7 @@ export class PaymentsService {
         const commissionSetting = await tx.platformCommissionSetting.findUnique({ where: { id: 'global' } });
         const commissionRateBps = commissionSetting?.rateBps ?? 1500;
         const journalId = randomUUID();
-        const commissions = [];
+        const commissions: Array<{ orderId: string; commission: ReturnType<typeof calculateCommission> }> = [];
         for (const allocation of allocations) {
           const child = allocation.order;
           const childFee = feeByOrder.get(child.id) ?? 0;
@@ -325,7 +325,7 @@ export class PaymentsService {
             where: { id: child.id },
             data: { paidAt: new Date(), paymentReference: event.externalTransactionId, status: OrderStatus.CONFIRMED },
           });
-          commissions.push({ orderId: child.id, ...calc });
+          commissions.push({ orderId: child.id, commission: calc });
         }
         await tx.orderGroup.update({ where: { id: group.id }, data: { status: 'COMPLETED' } });
         await tx.paymentWebhookEvent.update({
