@@ -619,7 +619,7 @@ export class OrdersService {
   async assignDriver(user: RequestUser, orderId: string, driverId: string | null) {
     const order = await this.prisma.order.findUnique({
       where: { id: orderId },
-      select: { id: true, shopId: true, status: true, driverId: true },
+      select: { id: true, shopId: true, status: true, driverId: true, paymentMethod: true, totalAmount: true },
     });
     if (!order) throw new NotFoundException('Commande introuvable.');
     await assertShopPermission(this.prisma, user, order.shopId, PERMISSIONS.orders.assign_driver);
@@ -640,6 +640,12 @@ export class OrdersService {
       }
     }
     return this.prisma.$transaction(async (tx) => {
+      if (order.paymentMethod === 'CASH_ON_DELIVERY' && order.driverId !== driverId) {
+        const existingCollection = await tx.cashCollection.findUnique({ where: { orderId } });
+        if (existingCollection && !['PENDING', 'CANCELLED'].includes(existingCollection.status)) {
+          throw new ConflictException('Une collecte COD déjà déclarée ne peut pas être réaffectée. Traitez d’abord cette collecte.');
+        }
+      }
       const updated = await tx.order.updateMany({
         where: { id: orderId, status: order.status, driverId: order.driverId },
         data: {
@@ -653,6 +659,33 @@ export class OrdersService {
         },
       });
       if (updated.count !== 1) throw new ConflictException('La commande a changé. Rechargez puis réessayez.');
+      if (order.paymentMethod === 'CASH_ON_DELIVERY' && driverId) {
+        await tx.cashCollection.upsert({
+          where: { orderId },
+          create: {
+            orderId,
+            driverId,
+            expectedAmount: order.totalAmount,
+            currency: 'XOF',
+            status: 'PENDING',
+            idempotencyKey: `cod-order:${orderId}`,
+          },
+          update: {
+            driverId,
+            expectedAmount: order.totalAmount,
+            status: 'PENDING',
+            collectedAmount: null,
+            remittedAmount: null,
+            driverNote: null,
+            discrepancyReason: null,
+            declaredAt: null,
+            verifiedAt: null,
+            verifiedById: null,
+            remittedAt: null,
+            receivedById: null,
+          },
+        });
+      }
       if (order.driverId !== driverId) {
         await tx.orderAudit.create({
           data: {
