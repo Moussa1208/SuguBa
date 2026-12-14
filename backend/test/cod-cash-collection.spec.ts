@@ -219,6 +219,15 @@ describe('COD cash collection administration queries', () => {
     }));
   });
 
+  it('blocks non-administrators from collection detail without querying data', async () => {
+    const prisma = { cashCollection: { findUnique: jest.fn() } };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.getCashCollection(driver, 'collection-1'))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.cashCollection.findUnique).not.toHaveBeenCalled();
+  });
+
   it('returns not found for an unknown collection detail', async () => {
     const prisma = { cashCollection: { findUnique: jest.fn().mockResolvedValue(null) } };
     const service = new DeliveryService(prisma as unknown as PrismaService);
