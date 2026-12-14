@@ -323,15 +323,39 @@ export class DeliveryService {
       const subtotal = Number(order.subtotalProducts);
       const discount = Number(order.discountAmount);
       const deliveryFee = Number(order.deliveryFee);
-      const total = Number(collection.expectedAmount);
-      const split = calculateCommission({
-        subtotalProducts: subtotal,
-        discountAmount: discount,
-        deliveryFee,
-        mobileMoneyFee: 0,
-      });
-      if (split.totalPayment !== total || split.netMerchantAmount + split.netPlatformAmount !== total) {
-        throw new ConflictException('Le calcul de répartition ne correspond pas au montant encaissé. Vérification financière requise.');
+      const expectedAmount = Number(collection.expectedAmount);
+      const orderTotal = Number(order.totalAmount);
+      if (
+        [subtotal, discount, deliveryFee, expectedAmount, orderTotal].some(
+          (value) => !Number.isSafeInteger(value) || value < 0,
+        ) ||
+        expectedAmount !== orderTotal
+      ) {
+        throw new ConflictException(
+          'Les montants de la commande et de la collecte sont incohérents. Vérification financière requise.',
+        );
+      }
+
+      let split: ReturnType<typeof calculateCommission>;
+      try {
+        split = calculateCommission({
+          subtotalProducts: subtotal,
+          discountAmount: discount,
+          deliveryFee,
+          mobileMoneyFee: 0,
+        });
+      } catch {
+        throw new ConflictException(
+          'Les données financières de la commande ne permettent pas une répartition fiable.',
+        );
+      }
+      if (
+        split.totalPayment !== expectedAmount ||
+        split.netMerchantAmount + split.netPlatformAmount !== expectedAmount
+      ) {
+        throw new ConflictException(
+          'Le calcul de répartition ne correspond pas au montant encaissé. Vérification financière requise.',
+        );
       }
 
       const commission = await tx.orderCommission.create({
