@@ -1702,3 +1702,32 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .cod-refund-list{display:grid;gap:8px}.cod-refund-list article{display:flex;justify-content:space-between;gap:10px;padding:10px;border:1px solid var(--sg-border);border-radius:9px;background:#fff}.cod-refund-list article div{display:grid;gap:3px}.cod-refund-list article strong{font-size:.8rem}.cod-refund-list article span{font-size:.7rem}.cod-refund-list article small{font-size:.64rem;color:var(--sg-muted)}.cod-refund-confirmed{align-self:flex-start;color:#24734d;font-weight:700;white-space:nowrap}
 .cod-refund-toggle{justify-self:start;padding:8px 11px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-forest);font-size:.72rem;font-weight:700}.cod-refund-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}.cod-refund-form label{display:grid;gap:5px;font-size:.69rem;font-weight:700;color:var(--sg-muted)}.cod-refund-form input,.cod-refund-form textarea{width:100%;min-width:0;padding:9px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-ink);font:inherit}.cod-refund-form label:nth-of-type(3),.cod-refund-form label:nth-of-type(4),.cod-refund-form .error-box,.cod-refund-form button,.cod-refund-warning{grid-column:1/-1}.cod-refund-warning{margin:0;padding:10px;border-radius:8px;background:#fff3dc;color:#80602d;font-size:.68rem;line-height:1.5}.cod-refund-form .primary-btn{min-height:40px;border:0;border-radius:9px;background:var(--sg-forest);color:#fff;font-weight:700}.cod-refund-form .primary-btn:disabled{opacity:.6;cursor:wait}
 @media(max-width:520px){.cod-refund-header{flex-direction:column}.cod-refund-summary{grid-template-columns:1fr}.cod-refund-form{grid-template-columns:1fr}}
+
+
+/* COD cash collection operations */
+.cash-collections-module { display:flex; flex-direction:column; gap:1.25rem; }
+.cash-collection-filters { display:grid; grid-template-columns:repeat(3,minmax(0,1fr)); gap:1rem; }
+.cash-collection-filters label,.cash-action-card label { display:flex; flex-direction:column; gap:.4rem; color:var(--text-secondary,#64748b); font-size:.82rem; }
+.cash-collection-filters input,.cash-collection-filters select,.cash-action-card input,.cash-action-card textarea { width:100%; min-width:0; border:1px solid var(--border-color,#e2e8f0); border-radius:10px; padding:.7rem .8rem; background:var(--surface,#fff); color:var(--text-primary,#111827); font:inherit; }
+.cash-status { display:inline-flex; border-radius:999px; padding:.3rem .6rem; background:#f1f5f9; color:#334155; font-size:.75rem; font-weight:700; white-space:nowrap; }
+.cash-status.status-remitted { background:#dcfce7; color:#166534; }
+.cash-status.status-disputed,.cash-status.status-partial { background:#fef3c7; color:#92400e; }
+.cash-status.status-cancelled { background:#fee2e2; color:#991b1b; }
+.cash-collection-detail { border:1px solid var(--border-color,#e2e8f0); border-radius:16px; padding:1.25rem; display:flex; flex-direction:column; gap:1rem; background:var(--surface,#fff); }
+.cash-detail-heading { display:flex; justify-content:space-between; align-items:flex-start; gap:1rem; }
+.cash-detail-heading h3 { margin:.25rem 0; }
+.cash-detail-metrics { display:grid; grid-template-columns:repeat(4,minmax(0,1fr)); gap:.75rem; }
+.cash-detail-metrics>div { padding:1rem; border-radius:12px; background:var(--surface-muted,#f8fafc); display:flex; flex-direction:column; gap:.35rem; }
+.cash-detail-metrics span { color:var(--text-secondary,#64748b); font-size:.78rem; }
+.cash-detail-metrics strong { font-size:1.05rem; }
+.cash-action-grid { display:grid; grid-template-columns:repeat(2,minmax(0,1fr)); gap:1rem; }
+.cash-action-card { border:1px solid var(--border-color,#e2e8f0); border-radius:12px; padding:1rem; display:flex; flex-direction:column; gap:.75rem; }
+.cash-action-card h4 { margin:0; }
+.cash-action-card p { margin:0; color:var(--text-secondary,#64748b); font-size:.85rem; line-height:1.5; }
+.cash-action-card textarea { min-height:76px; resize:vertical; }
+.cash-remittance-card { border-color:#d6a900; background:rgba(251,191,0,.06); }
+.cash-collections-module .table-wrapper { overflow-x:auto; }
+.cash-collections-module .data-table { width:100%; border-collapse:collapse; }
+.cash-collections-module .data-table td small { display:block; color:var(--text-secondary,#64748b); margin-top:.2rem; }
+@media(max-width:900px) { .cash-collection-filters,.cash-detail-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
+@media(max-width:640px) { .cash-collection-filters,.cash-detail-metrics,.cash-action-grid { grid-template-columns:1fr; } .cash-collection-detail { padding:.85rem; } }
