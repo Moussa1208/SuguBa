@@ -1,6 +1,8 @@
 import {
   Body,
   Controller,
+  Get,
+  Query,
   Param,
   ParseUUIDPipe,
   Post,
@@ -8,6 +10,7 @@ import {
 } from '@nestjs/common';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 import { z } from 'zod';
+import { CashCollectionStatus } from '@prisma/client';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
@@ -18,6 +21,41 @@ import { DeliveryService } from './delivery.service';
 @UseGuards(JwtAuthGuard)
 export class DeliveryController {
   constructor(private readonly deliveryService: DeliveryService) {}
+
+  @Get('cash-collections')
+  listCashCollections(
+    @CurrentUser() user: RequestUser,
+    @Query(new ZodValidationPipe(z.object({
+      status: z.nativeEnum(CashCollectionStatus).optional(),
+      driverId: z.string().uuid().optional(),
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      page: z.coerce.number().int().positive().max(100000).default(1),
+      limit: z.coerce.number().int().positive().max(100).default(20),
+      search: z.string().trim().min(1).max(120).optional(),
+    }).refine((value) => !value.from || !value.to || value.from <= value.to, {
+      message: 'La date de début doit précéder la date de fin.',
+      path: ['to'],
+    }))) filters: {
+      status?: CashCollectionStatus;
+      driverId?: string;
+      from?: Date;
+      to?: Date;
+      page: number;
+      limit: number;
+      search?: string;
+    },
+  ) {
+    return this.deliveryService.listCashCollections(user, filters);
+  }
+
+  @Get('cash-collections/:id')
+  getCashCollection(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.getCashCollection(user, id);
+  }
 
   @Post(':id/cash-collection/declaration')
   declareCashCollection(
