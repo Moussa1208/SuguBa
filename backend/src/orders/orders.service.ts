@@ -592,6 +592,7 @@ export class OrdersService {
         shop: { select: { name: true } },
         driver: { select: { id: true, name: true, phone: true } },
         audits: { orderBy: { createdAt: 'desc' }, take: 100, include: { actor: { select: { id: true, name: true, role: true } } } },
+        cashCollection: { select: { status: true, remittedAt: true, remittedAmount: true } },
         codRefunds: { orderBy: { confirmedAt: 'desc' }, take: 50, include: { recordedBy: { select: { id: true, name: true } } } },
         payments: {
           orderBy: { createdAt: 'desc' },
