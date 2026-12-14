@@ -24,7 +24,7 @@ export class ManualPaymentsService {
   constructor(private readonly prisma: PrismaService) {}
 
   private assertProvider(provider: PaymentProvider) {
-    if (![PaymentProvider.ORANGE_MONEY, PaymentProvider.MOOV_MONEY].includes(provider)) {
+    if (provider !== PaymentProvider.ORANGE_MONEY && provider !== PaymentProvider.MOOV_MONEY) {
       throw new BadRequestException('Seuls Orange Money et Moov Money sont disponibles.');
     }
   }
