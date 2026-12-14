@@ -976,6 +976,7 @@ model LedgerEntry {
   @@index([walletId, createdAt])
   @@index([shopId, createdAt])
   @@index([orderId])
+  @@index([cashCollectionId])
   @@index([account, createdAt])
   @@map("ledger_entries")
 }
