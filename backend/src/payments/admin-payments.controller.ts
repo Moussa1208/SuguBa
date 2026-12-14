@@ -1,22 +1,71 @@
 import {
-  BadRequestException, Controller, ForbiddenException, Get, Param,
+  BadRequestException, Controller, ForbiddenException, Get, Inject, Param,
   ParseUUIDPipe, Query, UseGuards,
 } from '@nestjs/common';
 import { PaymentProvider, PaymentTransactionStatus, Role } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
+import { PrismaService } from '../prisma/prisma.service';
+import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from './payment-provider.port';
 import { PaymentsService } from './payments.service';
+
+const PROVIDERS: Array<{ provider: PaymentProvider; label: string; manualFallback: boolean }> = [
+  { provider: PaymentProvider.ORANGE_MONEY, label: 'Orange Money', manualFallback: true },
+  { provider: PaymentProvider.WAVE, label: 'Wave', manualFallback: false },
+  { provider: PaymentProvider.MOOV_MONEY, label: 'Moov Money', manualFallback: true },
+];
 
 @Controller('admin/payments')
 @UseGuards(JwtAuthGuard)
 export class AdminPaymentsController {
-  constructor(private readonly payments: PaymentsService) {}
+  private readonly adapters: Map<PaymentProvider, PaymentProviderAdapter>;
+
+  constructor(
+    private readonly payments: PaymentsService,
+    private readonly prisma: PrismaService,
+    @Inject(PAYMENT_ADAPTERS) adapters: PaymentProviderAdapter[],
+  ) {
+    this.adapters = new Map(adapters.map((adapter) => [adapter.provider, adapter]));
+  }
 
   private assertAdmin(user: RequestUser) {
     if (user.role !== Role.ADMIN) {
       throw new ForbiddenException('Accès réservé aux administrateurs.');
     }
+  }
+
+  @Get('providers')
+  async providers(@CurrentUser() user: RequestUser) {
+    this.assertAdmin(user);
+    const events = await this.prisma.paymentWebhookEvent.findMany({
+      orderBy: { receivedAt: 'desc' },
+      take: 30,
+      select: { id: true, provider: true, status: true, receivedAt: true, processedAt: true },
+    });
+    return {
+      generatedAt: new Date().toISOString(),
+      providers: PROVIDERS.map(({ provider, label, manualFallback }) => {
+        const adapterAvailable = this.adapters.has(provider);
+        const latestEvents = events.filter((event) => event.provider === provider).slice(0, 5);
+        return {
+          provider,
+          label,
+          integrationStatus: adapterAvailable ? 'ADAPTER_REGISTERED' : 'NOT_CONFIGURED',
+          adapterAvailable,
+          automaticPaymentsEnabled: adapterAvailable,
+          environment: 'UNKNOWN',
+          environmentLabel: 'Non renseigné',
+          manualFallback,
+          latestEvents,
+        };
+      }),
+      safety: {
+        credentialsExposed: false,
+        environmentCanBeChangedHere: false,
+        note: 'Le mode sandbox/production et les identifiants ne sont pas exposés dans cette vue. Aucun connecteur ne doit être activé sans documentation officielle, secrets sécurisés et tests de validation.',
+      },
+    };
   }
 
   @Get('dashboard')
