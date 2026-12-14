@@ -31,6 +31,17 @@ export class DeliveryController {
     return this.deliveryService.declareCashCollection(user, id, body.amount, body.note);
   }
 
+  @Post('cash-collections/:id/dispute')
+  disputeCashCollection(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      reason: z.string().trim().min(5).max(500),
+    }))) body: { reason: string },
+  ) {
+    return this.deliveryService.disputeCashCollection(user, id, body.reason);
+  }
+
   @Post('cash-collections/:id/adjustments')
   recordCashCollectionAdjustment(
     @CurrentUser() user: RequestUser,
