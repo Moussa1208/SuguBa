@@ -154,3 +154,76 @@ describe('COD cash collection disputes and adjustments', () => {
   });
 
 });
+
+
+describe('COD cash collection administration queries', () => {
+  const admin = { id: 'admin-1', phone: null, role: Role.ADMIN };
+  const driver = { id: 'driver-1', phone: null, role: Role.DRIVER };
+
+  it('returns a paginated, filtered collection list for administrators', async () => {
+    const rows = [{ id: 'collection-1', status: 'DECLARED' }];
+    const tx = {
+      cashCollection: {
+        findMany: jest.fn().mockResolvedValue(rows),
+        count: jest.fn().mockResolvedValue(1),
+      },
+    };
+    const prisma = {
+      cashCollection: tx.cashCollection,
+      $transaction: jest.fn((operations) => Promise.all(operations)),
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    const result = await service.listCashCollections(admin, {
+      status: 'DECLARED' as never, page: 2, limit: 10, search: 'shop',
+    });
+
+    expect(tx.cashCollection.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      skip: 10,
+      take: 10,
+      where: expect.objectContaining({
+        status: 'DECLARED',
+        OR: expect.any(Array),
+      }),
+    }));
+    expect(result).toEqual({
+      items: rows,
+      pagination: { page: 2, limit: 10, total: 1, totalPages: 1 },
+    });
+  });
+
+  it('blocks non-administrators from collection listing without querying data', async () => {
+    const prisma = { $transaction: jest.fn(), cashCollection: { findMany: jest.fn() } };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.listCashCollections(driver, { page: 1, limit: 20 }))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.cashCollection.findMany).not.toHaveBeenCalled();
+  });
+
+  it('returns collection detail with adjustment and ledger history', async () => {
+    const collection = { id: 'collection-1', adjustments: [], ledgerEntries: [] };
+    const prisma = {
+      cashCollection: { findUnique: jest.fn().mockResolvedValue(collection) },
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.getCashCollection(admin, collection.id)).resolves.toBe(collection);
+    expect(prisma.cashCollection.findUnique).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: collection.id },
+      include: expect.objectContaining({
+        adjustments: expect.any(Object),
+        ledgerEntries: expect.any(Object),
+        disputer: expect.any(Object),
+      }),
+    }));
+  });
+
+  it('returns not found for an unknown collection detail', async () => {
+    const prisma = { cashCollection: { findUnique: jest.fn().mockResolvedValue(null) } };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.getCashCollection(admin, 'missing'))
+      .rejects.toBeInstanceOf(NotFoundException);
+  });
+});
