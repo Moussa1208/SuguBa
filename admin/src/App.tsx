@@ -1332,6 +1332,7 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
 }) {
   const variant = product?.variants[0];
   const [files, setFiles] = useState<File[]>([]);
+  const [slugManuallyEdited, setSlugManuallyEdited] = useState(Boolean(product?.slug));
   const [form, setForm] = useState({
     shopId: product?.shopId ?? shops[0]?.id ?? '',
     categoryId: product?.categoryId ?? '',
@@ -1346,12 +1347,14 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   const selectedShop = shops.find(
     (shop) => shop.id === (product?.shopId ?? form.shopId),
   );
+  const makeSlug = (value: string) => value.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
   const submit = async () => {
     const uploaded = product ? [] : await uploadImages(files);
+    const finalSlug = (form.slug.trim() || makeSlug(form.name)).slice(0, 120);
     if (product) {
       onSubmit({
-        name: form.name,
-        slug: form.slug,
+        name: form.name.trim(),
+        slug: finalSlug,
         description: form.description,
         minOrderQty: Number(form.minOrderQty),
         isPublished: form.isPublished,
@@ -1359,9 +1362,13 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
       });
     } else {
       onSubmit({
-        ...form,
+        shopId: form.shopId,
         categoryId: form.categoryId || undefined,
+        name: form.name.trim(),
+        slug: finalSlug,
+        description: form.description.trim(),
         minOrderQty: Number(form.minOrderQty),
+        isPublished: form.isPublished,
         variants: [{ price: Number(form.price), stockQty: Number(form.stockQty) }],
         images: uploaded.map((image, position) => ({ url: image.url, position })),
       });
@@ -1370,9 +1377,9 @@ function ProductForm({ product, shops, categories, onSubmit, onCancel }: {
   return (
     <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       {!product && <label>Boutique<select required value={form.shopId} onChange={(e) => setForm({ ...form, shopId: e.target.value })}>{shops.map((shop) => <option key={shop.id} value={shop.id}>{shop.name}</option>)}</select></label>}
-      <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
+      <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value, ...(!slugManuallyEdited ? { slug: makeSlug(e.target.value) } : {}) })} /></label>
       <label>Catégorie<select value={form.categoryId} onChange={(e) => setForm({ ...form, categoryId: e.target.value })}><option value="">Non classé</option>{categories.map((category) => <option key={category.id} value={category.id}>{category.parent ? `${category.parent.name} / ` : ''}{category.name}</option>)}</select></label>
-      <label>Slug<input required value={form.slug} onChange={(e) => setForm({ ...form, slug: e.target.value })} /></label>
+      <label>Slug<input value={form.slug} onChange={(e) => { setSlugManuallyEdited(true); setForm({ ...form, slug: e.target.value }); }} placeholder="Généré automatiquement depuis le nom" /></label>
       <label>Quantité minimale<input type="number" min={1} value={form.minOrderQty} onChange={(e) => setForm({ ...form, minOrderQty: Number(e.target.value) })} /></label>
       {!product && <><label>Prix<input type="number" min={1} required value={form.price} onChange={(e) => setForm({ ...form, price: Number(e.target.value) })} /></label><label>Stock<input type="number" min={0} required value={form.stockQty} onChange={(e) => setForm({ ...form, stockQty: Number(e.target.value) })} /></label></>}
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => setForm({ ...form, description: e.target.value })} /></label>
