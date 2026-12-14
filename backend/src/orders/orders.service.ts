@@ -151,8 +151,8 @@ export class OrdersService {
     if (!customer || customer.status !== 'ACTIVE') {
       throw new ForbiddenException('Le client sélectionné n’est pas actif.');
     }
-    if (dto.paymentMethod !== 'MOBILE_MONEY') {
-      throw new BadRequestException('Le checkout multi-boutiques accepte actuellement Mobile Money uniquement.');
+    if (dto.paymentMethod !== 'MOBILE_MONEY' && dto.paymentMethod !== 'CASH_ON_DELIVERY') {
+      throw new BadRequestException('Mode de paiement non pris en charge.');
     }
 
     const requested = new Map<string, { quantity: number; expectedUnitPrice?: number; expectedTotalPrice?: number }>();
@@ -724,7 +724,7 @@ export class OrdersService {
     });
 
     if (!order) throw new NotFoundException('Commande introuvable.');
-    if (!order.paidAt && status !== OrderStatus.CANCELLED) {
+    if (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY' && status !== OrderStatus.CANCELLED) {
       throw new BadRequestException('La commande doit être payée avant sa confirmation ou sa livraison.');
     }
     let allowed: boolean;
