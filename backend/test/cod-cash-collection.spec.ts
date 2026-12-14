@@ -487,6 +487,63 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(tx.order.updateMany).toHaveBeenCalledTimes(1);
   });
 
+  it('rejects a concurrent remittance when the collection compare-and-set loses', async () => {
+    const commission = {
+      id: 'commission-1',
+      status: 'HELD',
+      netMerchantAmount: new Prisma.Decimal(4000),
+      netPlatformAmount: new Prisma.Decimal(1000),
+    };
+    const collection = {
+      id: 'collection-1',
+      status: 'VERIFIED',
+      expectedAmount: new Prisma.Decimal(5000),
+      collectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        orderGroupId: null,
+        paymentMethod: 'CASH_ON_DELIVERY',
+        status: 'DELIVERED',
+        paidAt: null,
+        commission,
+      },
+    };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn().mockResolvedValue(collection),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'wallet-1',
+          pendingBalance: new Prisma.Decimal(4000),
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      order: { updateMany: jest.fn() },
+      orderAudit: { create: jest.fn() },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.remitCashCollection(admin, collection.id, 5000))
+      .rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: collection.id, status: 'VERIFIED' },
+    }));
+    expect(tx.order.updateMany).not.toHaveBeenCalled();
+    expect(tx.orderAudit.create).not.toHaveBeenCalled();
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  });
+
   it('rolls back remittance if the order changes before the paid-state compare-and-set', async () => {
     const commission = {
       id: 'commission-1',
