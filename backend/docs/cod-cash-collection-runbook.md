@@ -79,4 +79,5 @@ Toute incohérence bloque la vérification. Ne pas corriger directement les sold
 
 - Les contrôles automatisés CI valident les tests et analyses du dépôt, mais ne remplacent pas une recette d'intégration sur une base PostgreSQL de test avec migrations appliquées.
 - L'interface d'administration dédiée à la gestion des collectes fait partie du lot d'interface ultérieur.
-- Ce flux couvre le COD ; l'intégration des opérateurs Mobile Money dépend toujours des documentations et accès API fournisseurs.
+- Le service de remboursement actuel exige une transaction Mobile Money confirmée et rapprochée : le remboursement d'une commande COD remise et payée n'est donc pas encore pris en charge automatiquement. Il devra être traité dans le lot suivant avec une procédure de remboursement manuel tracée et ses écritures comptables.
+- Ce flux couvre la collecte et la remise COD ; l'intégration des opérateurs Mobile Money dépend toujours des documentations et accès API fournisseurs.
