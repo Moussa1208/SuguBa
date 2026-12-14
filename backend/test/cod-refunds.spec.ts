@@ -225,4 +225,5 @@ describe('COD refunds', () => {
       data: expect.objectContaining({ action: 'COD_REFUND_CONFIRMED', toStatus: 'PARTIALLY_REFUNDED' }),
     }));
   });
-\n});\n
+
+});
