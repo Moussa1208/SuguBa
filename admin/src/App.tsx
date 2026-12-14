@@ -49,6 +49,7 @@ type Section =
   | 'finance'
   | 'promotions'
   | 'payments'
+  | 'cash-collections'
   | 'payment-settings'
   | 'profile'
   | 'settings';
