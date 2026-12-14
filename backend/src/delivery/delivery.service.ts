@@ -208,6 +208,71 @@ export class DeliveryService {
     }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
   }
 
+  async recordCashCollectionAdjustment(
+    user: RequestUser,
+    collectionId: string,
+    amount: number,
+    reason: string,
+    reference?: string,
+  ) {
+    if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
+    if (!Number.isSafeInteger(amount) || amount <= 0) {
+      throw new BadRequestException('Le montant régularisé doit être un entier positif.');
+    }
+    const normalizedReason = reason.trim();
+    if (!normalizedReason) throw new BadRequestException('Le motif de régularisation est obligatoire.');
+
+    return this.prisma.$transaction(async (tx) => {
+      const collection = await tx.cashCollection.findUnique({ where: { id: collectionId } });
+      if (!collection) throw new NotFoundException('Collecte introuvable.');
+      if (collection.status !== 'PARTIAL' && collection.status !== 'DISPUTED') {
+        throw new ConflictException('Seule une collecte partielle ou contestée peut être régularisée.');
+      }
+
+      const alreadyCollected = collection.collectedAmount ?? new Prisma.Decimal(0);
+      const adjustmentAmount = new Prisma.Decimal(amount);
+      const newCollectedAmount = alreadyCollected.add(adjustmentAmount);
+      if (newCollectedAmount.greaterThan(collection.expectedAmount)) {
+        throw new BadRequestException('Le cumul régularisé dépasserait le montant attendu.');
+      }
+
+      await tx.cashCollectionAdjustment.create({
+        data: {
+          cashCollectionId: collection.id,
+          recordedById: user.id,
+          amount: adjustmentAmount,
+          currency: collection.currency,
+          reason: normalizedReason,
+          reference: reference?.trim() || null,
+        },
+      });
+
+      const fullyCollected = newCollectedAmount.equals(collection.expectedAmount);
+      const updated = await tx.cashCollection.updateMany({
+        where: {
+          id: collection.id,
+          status: collection.status,
+          collectedAmount: collection.collectedAmount,
+        },
+        data: {
+          collectedAmount: newCollectedAmount,
+          status: fullyCollected ? 'DECLARED' : 'PARTIAL',
+          discrepancyReason: fullyCollected
+            ? null
+            : normalizedReason,
+        },
+      });
+      if (updated.count !== 1) {
+        throw new ConflictException('La collecte a été modifiée entre-temps. Réessayez.');
+      }
+
+      return tx.cashCollection.findUnique({
+        where: { id: collection.id },
+        include: { adjustments: { orderBy: { createdAt: 'asc' } } },
+      });
+    }, { isolationLevel: Prisma.TransactionIsolationLevel.Serializable });
+  }
+
   async verifyCashCollection(user: RequestUser, collectionId: string) {
     if (user.role !== Role.ADMIN) throw new ForbiddenException('Réservé à l’administration.');
     return this.prisma.$transaction(async (tx) => {
