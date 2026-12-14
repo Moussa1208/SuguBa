@@ -13,12 +13,12 @@ class InitiatePaymentDto {
   @IsString() @MinLength(12) idempotencyKey!: string;
 }
 
-@Controller('orders/:orderId/payments')
+@Controller()
 @UseGuards(JwtAuthGuard)
 export class PaymentsController {
   constructor(private readonly payments: PaymentsService, private readonly prisma: PrismaService) {}
 
-  @Post()
+  @Post('orders/:orderId/payments')
   async initiate(
     @Param('orderId', ParseUUIDPipe) orderId: string,
     @Body() dto: InitiatePaymentDto,
