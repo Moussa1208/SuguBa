@@ -226,4 +226,116 @@ describe('COD refunds', () => {
     }));
   });
 
+
+  it('marks the order and commission fully refunded when all products and delivery are refunded', async () => {
+    const refund = {
+      id: 'cod-refund-full', orderId: 'order-1',
+      amount: new Prisma.Decimal(5000),
+      productAmount: new Prisma.Decimal(4000),
+      deliveryAmount: new Prisma.Decimal(1000),
+      platformProductAmount: new Prisma.Decimal(600),
+      merchantProductAmount: new Prisma.Decimal(3400),
+      merchantDeliveryAmount: new Prisma.Decimal(1000),
+    };
+    const commission = {
+      id: 'commission-1', shopId: 'shop-1', status: 'EARNED',
+      commissionBase: new Prisma.Decimal(4000), deliveryFee: new Prisma.Decimal(1000),
+      grossPlatformCommission: new Prisma.Decimal(600),
+      refundedProductAmount: new Prisma.Decimal(0), refundedDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const tx = {
+      codRefund: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: null, productAmount: null, deliveryAmount: null } }),
+        create: jest.fn().mockResolvedValue(refund),
+      },
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1', paymentMethod: 'CASH_ON_DELIVERY', paidAt: new Date(),
+          totalAmount: new Prisma.Decimal(5000), status: 'DELIVERED',
+          cashCollection: { status: 'REMITTED' }, commission,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'wallet-1', availableBalance: new Prisma.Decimal(500), debtBalance: new Prisma.Decimal(0),
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: { update: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = makeService(tx);
+
+    await expect(service.refundCod({
+      orderId: 'order-1', productAmount: 4000, deliveryAmount: 1000,
+      reason: 'Remboursement intégral confirmé', reference: 'REF-FULL-01',
+      idempotencyKey: 'cod-refund-full-001', requestedById: admin.id,
+    })).resolves.toBe(refund);
+
+    expect(tx.orderCommission.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'commission-1' },
+      data: expect.objectContaining({
+        refundedProductAmount: new Prisma.Decimal(4000),
+        refundedDeliveryAmount: new Prisma.Decimal(1000),
+        status: 'ADJUSTED',
+      }),
+    }));
+    expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ status: 'REFUNDED', refundedAt: expect.any(Date) }),
+    }));
+    expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'COD_REFUND_CONFIRMED', toStatus: 'REFUNDED' }),
+    }));
+  });
+
+  it('rejects a concurrent order-state change before writing the refund audit', async () => {
+    const refund = {
+      id: 'cod-refund-race', orderId: 'order-1',
+      amount: new Prisma.Decimal(1000), productAmount: new Prisma.Decimal(1000),
+      deliveryAmount: new Prisma.Decimal(0), platformProductAmount: new Prisma.Decimal(150),
+      merchantProductAmount: new Prisma.Decimal(850), merchantDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const commission = {
+      id: 'commission-1', shopId: 'shop-1', status: 'EARNED',
+      commissionBase: new Prisma.Decimal(4000), deliveryFee: new Prisma.Decimal(1000),
+      grossPlatformCommission: new Prisma.Decimal(600),
+      refundedProductAmount: new Prisma.Decimal(0), refundedDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const tx = {
+      codRefund: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        aggregate: jest.fn().mockResolvedValue({ _sum: { amount: new Prisma.Decimal(0), productAmount: new Prisma.Decimal(0), deliveryAmount: new Prisma.Decimal(0) } }),
+        create: jest.fn().mockResolvedValue(refund),
+      },
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1', paymentMethod: 'CASH_ON_DELIVERY', paidAt: new Date(),
+          totalAmount: new Prisma.Decimal(5000), status: 'DELIVERED',
+          cashCollection: { status: 'REMITTED' }, commission,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'wallet-1', availableBalance: new Prisma.Decimal(2000), debtBalance: new Prisma.Decimal(0),
+        }),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: { update: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = makeService(tx);
+
+    await expect(service.refundCod({
+      orderId: 'order-1', productAmount: 1000, deliveryAmount: 0,
+      reason: 'Article retourné par le client', reference: 'REF-RACE-01',
+      idempotencyKey: 'cod-refund-race-001', requestedById: admin.id,
+    })).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.orderAudit.create).not.toHaveBeenCalled();
+  });
+
 });
