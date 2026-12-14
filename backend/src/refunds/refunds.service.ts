@@ -67,6 +67,7 @@ export class RefundsService {
       if (!payment || !payment.externalTransactionId || payment.provider !== candidate.provider) {
         throw new ConflictException('Le paiement a changé. Rechargez la commande.');
       }
+      if (!payment.order) throw new BadRequestException('Le remboursement de cette transaction parent doit être traité via les allocations du groupe.');
       const commission = payment.order.commission;
       if (!commission || !([CommissionStatus.HELD, CommissionStatus.EARNED, CommissionStatus.ADJUSTED] as CommissionStatus[]).includes(commission.status)) {
         throw new ConflictException('Les données de commission ne permettent pas un remboursement.');
