@@ -4,6 +4,7 @@ import PaymentsDashboard from './PaymentsDashboard';
 import PaymentFilters from './PaymentFilters';
 import TransactionsTable from './TransactionsTable';
 import TransactionDetails from './TransactionDetails';
+import ManualPaymentsPanel from './ManualPaymentsPanel';
 import type { PaymentDashboardData, PaymentPage, PaymentTransaction, PaymentTransactionDetail } from './types/payments.types';
 
 const initialFilters = { status: '', provider: '', from: '', to: '' };
@@ -19,6 +20,7 @@ export default function PaymentsModule({ search }: { search: string }) {
   const [detailLoading, setDetailLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activeView, setActiveView] = useState<'transactions' | 'manual'>('transactions');
 
   const loadDashboard = useCallback(async () => {
     try { setDashboard(await apiRequest<PaymentDashboardData>(`/admin/payments/dashboard?days=${days}`)); }
@@ -55,7 +57,11 @@ export default function PaymentsModule({ search }: { search: string }) {
 
   return <div className="payments-page">
     <PaymentsDashboard data={dashboard} days={days} onDaysChange={setDays} />
-    <div className="payments-layout">
+    <div className="payments-view-tabs" role="tablist" aria-label="Gestion des paiements">
+      <button type="button" role="tab" aria-selected={activeView === 'transactions'} className={activeView === 'transactions' ? 'is-active' : ''} onClick={() => setActiveView('transactions')}>Transactions automatiques</button>
+      <button type="button" role="tab" aria-selected={activeView === 'manual'} className={activeView === 'manual' ? 'is-active' : ''} onClick={() => setActiveView('manual')}>Déclarations manuelles</button>
+    </div>
+    {activeView === 'manual' ? <ManualPaymentsPanel /> : <div className="payments-layout">
       <section className="panel content-panel">
         <div className="panel-header"><div><p className="small-label">Historique des encaissements</p><h3>{total} transaction(s)</h3></div>
           <button className="ghost-btn" type="button" disabled={loading} onClick={() => { void load(); void loadDashboard(); }}>Actualiser</button>
@@ -68,6 +74,6 @@ export default function PaymentsModule({ search }: { search: string }) {
         </div>
       </section>
       <TransactionDetails transaction={selected} loading={detailLoading} onClose={() => setSelected(null)} />
-    </div>
+    </div>}
   </div>;
 }
