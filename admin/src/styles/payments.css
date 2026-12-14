@@ -69,3 +69,19 @@
 .provider-safety-note p { margin: 6px 0; color: #78350f; font-size: .88rem; line-height: 1.5; }
 .provider-safety-note span { color: #92400e; font-size: .75rem; }
 @media (max-width: 1050px) { .provider-health-grid { grid-template-columns: 1fr; } .provider-health-card > p { min-height: 0; } }
+
+
+/* Mobile Money refund workflow */
+.payment-refund-box{display:grid;gap:12px;margin-top:18px;padding:14px;border:1px solid #e8d9b8;border-radius:13px;background:#fffcf5}
+.payment-refund-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:10px}
+.payment-refund-heading h4{margin:0;color:var(--sg-forest);font-size:.84rem}
+.payment-refund-heading p{margin:5px 0 0;color:var(--sg-muted);font-size:.7rem;line-height:1.45}
+.payment-refund-heading .ghost-btn{flex:none;padding:7px 9px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-forest);font-size:.69rem}
+.payment-refund-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px}
+.payment-refund-form label{display:grid;gap:5px;color:var(--sg-muted);font-size:.7rem;font-weight:700}
+.payment-refund-form input,.payment-refund-form textarea{width:100%;min-width:0;padding:9px 10px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-ink);font:inherit;font-weight:500}
+.payment-refund-form .payment-refund-reason,.payment-refund-form .payment-refund-note,.payment-refund-form .error-box,.payment-refund-form button{grid-column:1/-1}
+.payment-refund-note{margin:0;color:#856b42;font-size:.68rem;line-height:1.5}
+.payment-refund-form .primary-btn{min-height:40px;border:0;border-radius:10px;background:var(--sg-forest);color:#fff;font-weight:700}
+.payment-refund-form .primary-btn:disabled{opacity:.6;cursor:wait}
+@media(max-width:500px){.payment-refund-heading{flex-direction:column}.payment-refund-form{grid-template-columns:1fr}}
