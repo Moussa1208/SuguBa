@@ -512,6 +512,18 @@ export class DeliveryService {
         throw new ConflictException('La remise doit correspondre exactement au montant attendu.');
       }
       const order = collection.order;
+      if (
+        order.paymentMethod !== 'CASH_ON_DELIVERY' ||
+        order.status !== OrderStatus.DELIVERED ||
+        order.paidAt
+      ) {
+        throw new ConflictException(
+          'La commande COD doit toujours être livrée et impayée avant la remise des espèces.',
+        );
+      }
+      if (!collection.collectedAmount?.equals(collection.expectedAmount)) {
+        throw new ConflictException('Le montant déclaré et vérifié ne correspond plus au montant attendu.');
+      }
       const commission = order.commission;
       if (!commission || commission.status !== CommissionStatus.HELD) {
         throw new ConflictException('Le séquestre commerçant est introuvable ou déjà libéré.');
