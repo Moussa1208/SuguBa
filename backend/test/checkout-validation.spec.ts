@@ -26,6 +26,19 @@ describe('createCheckoutSchema', () => {
     expect(() => createCheckoutSchema.parse({ ...valid, idempotencyKey: 'short' })).toThrow();
   });
 
+  it('rejects idempotency keys containing unsupported characters', () => {
+    expect(() => createCheckoutSchema.parse({
+      ...valid, idempotencyKey: 'checkout key with spaces',
+    })).toThrow();
+  });
+
+  it('limits a checkout to 100 distinct variants', () => {
+    const items = Array.from({ length: 101 }, (_, index) => ({
+      variantId: `variant-${index}`, quantity: 1,
+    }));
+    expect(() => createCheckoutSchema.parse({ ...valid, items })).toThrow();
+  });
+
   it('does not enable cash on delivery in this checkout lot', () => {
     expect(() => createCheckoutSchema.parse({
       ...valid, paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
