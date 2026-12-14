@@ -584,6 +584,21 @@ export class DeliveryService {
       if (paid.count !== 1) {
         throw new ConflictException('La commande a changé pendant la remise des espèces. Aucune opération comptable ne sera validée.');
       }
+      await tx.orderAudit.create({
+        data: {
+          orderId: order.id,
+          actorId: user.id,
+          action: 'COD_CASH_REMITTED',
+          details: {
+            cashCollectionId: collection.id,
+            amount: amount,
+            currency: collection.currency,
+            reference: reference?.trim() || null,
+            merchantAmount: commission.netMerchantAmount.toString(),
+            platformAmount: commission.netPlatformAmount.toString(),
+          },
+        },
+      });
       if (order.orderGroupId) {
         const remaining = await tx.order.count({
           where: { orderGroupId: order.orderGroupId, OR: [{ paidAt: null }, { status: { not: OrderStatus.DELIVERED } }] },
