@@ -180,8 +180,6 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(tx.orderCommission.create).not.toHaveBeenCalled();
   });
 
-});
-
   it('rolls back remittance if the order changes before the paid-state compare-and-set', async () => {
     const commission = {
       id: 'commission-1',
@@ -207,9 +205,10 @@ describe('COD cash collection disputes and adjustments', () => {
     };
     const tx = {
       cashCollection: {
-        findUnique: jest.fn().mockResolvedValue(collection),
+        findUnique: jest.fn()
+          .mockResolvedValueOnce(collection)
+          .mockResolvedValueOnce({ id: collection.id }),
         updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        findUnique: jest.fn().mockResolvedValue({ id: collection.id }),
       },
       merchantWallet: {
         findUnique: jest.fn().mockResolvedValue({
@@ -237,6 +236,7 @@ describe('COD cash collection disputes and adjustments', () => {
     }));
   });
 
+});
 
 
 describe('COD cash collection administration queries', () => {
