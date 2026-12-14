@@ -33,6 +33,24 @@ describe('COD cash collection disputes and adjustments', () => {
     }));
   });
 
+  it('runs dispute transitions with serializable isolation', async () => {
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn().mockResolvedValue({ id: 'collection-1', status: 'PARTIAL' }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await service.disputeCashCollection(admin, 'collection-1', 'Écart à vérifier');
+
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  });
+
   it('rejects dispute actions from a driver', async () => {
     const prisma = { $transaction: jest.fn() };
     const service = new DeliveryService(prisma as unknown as PrismaService);
@@ -129,6 +147,34 @@ describe('COD cash collection disputes and adjustments', () => {
     expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
       where: { id: collection.id, status: 'DECLARED' },
     }));
+  });
+
+  it('runs collection adjustments with serializable isolation', async () => {
+    const collection = {
+      id: 'collection-1',
+      status: 'PARTIAL',
+      collectedAmount: new Prisma.Decimal(1000),
+      expectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+    };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn()
+          .mockResolvedValueOnce(collection)
+          .mockResolvedValueOnce({ ...collection, collectedAmount: new Prisma.Decimal(1500) }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      cashCollectionAdjustment: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await service.recordCashCollectionAdjustment(admin, collection.id, 500, 'Complément reçu');
+
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
   });
 
   it('rejects an adjustment that would exceed the expected amount', async () => {
