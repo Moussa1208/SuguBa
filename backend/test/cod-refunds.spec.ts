@@ -136,4 +136,93 @@ describe('COD refunds', () => {
     })).rejects.toBeInstanceOf(ConflictException);
     expect(tx.merchantWallet.findUnique).not.toHaveBeenCalled();
   });
-});
+
+  it('records a successful COD refund, debits the merchant wallet and books any merchant debt', async () => {
+    const refund = {
+      id: 'cod-refund-2', orderId: 'order-1',
+      amount: new Prisma.Decimal(1000),
+      productAmount: new Prisma.Decimal(1000),
+      deliveryAmount: new Prisma.Decimal(0),
+      platformProductAmount: new Prisma.Decimal(150),
+      merchantProductAmount: new Prisma.Decimal(850),
+      merchantDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const commission = {
+      id: 'commission-1', shopId: 'shop-1', status: 'EARNED',
+      commissionBase: new Prisma.Decimal(4000),
+      deliveryFee: new Prisma.Decimal(1000),
+      grossPlatformCommission: new Prisma.Decimal(600),
+      refundedProductAmount: new Prisma.Decimal(0),
+      refundedDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const wallet = {
+      id: 'wallet-1', availableBalance: new Prisma.Decimal(500),
+      debtBalance: new Prisma.Decimal(0),
+    };
+    const tx = {
+      codRefund: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        aggregate: jest.fn().mockResolvedValue({
+          _sum: { amount: new Prisma.Decimal(0), productAmount: new Prisma.Decimal(0), deliveryAmount: new Prisma.Decimal(0) },
+        }),
+        create: jest.fn().mockResolvedValue(refund),
+      },
+      order: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'order-1', paymentMethod: 'CASH_ON_DELIVERY',
+          paidAt: new Date(), totalAmount: new Prisma.Decimal(5000),
+          status: 'DELIVERED', cashCollection: { status: 'REMITTED' }, commission,
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn().mockResolvedValue(wallet),
+        update: jest.fn().mockResolvedValue({}),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: { update: jest.fn().mockResolvedValue({}) },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = makeService(tx);
+
+    await expect(service.refundCod({
+      orderId: 'order-1', productAmount: 1000, deliveryAmount: 0,
+      reason: 'Article retourné par le client', reference: 'REF-1002',
+      idempotencyKey: 'cod-refund-key-002', requestedById: admin.id,
+    })).resolves.toBe(refund);
+
+    expect(tx.merchantWallet.update).toHaveBeenCalledWith({
+      where: { id: 'wallet-1' },
+      data: {
+        availableBalance: { decrement: new Prisma.Decimal(500) },
+        debtBalance: { increment: new Prisma.Decimal(350) },
+      },
+    });
+    const ledger = tx.ledgerEntry.create.mock.calls.map(([call]) => call.data);
+    expect(ledger).toHaveLength(4);
+    expect(ledger).toEqual(expect.arrayContaining([
+      expect.objectContaining({ account: 'CASH_BANK', direction: 'CREDIT', amount: new Prisma.Decimal(1000) }),
+      expect.objectContaining({ account: 'PLATFORM_EARNED', direction: 'DEBIT', amount: new Prisma.Decimal(150) }),
+      expect.objectContaining({ account: 'MERCHANT_AVAILABLE', direction: 'DEBIT', amount: new Prisma.Decimal(500) }),
+      expect.objectContaining({ account: 'CUSTOMER_REFUND', direction: 'DEBIT', amount: new Prisma.Decimal(350) }),
+    ]));
+    const debitTotal = ledger
+      .filter((entry) => entry.direction === 'DEBIT')
+      .reduce((sum, entry) => sum.add(entry.amount), new Prisma.Decimal(0));
+    expect(debitTotal.equals(new Prisma.Decimal(1000))).toBe(true);
+    expect(tx.orderCommission.update).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'commission-1' },
+      data: {
+        refundedProductAmount: new Prisma.Decimal(1000),
+        refundedDeliveryAmount: new Prisma.Decimal(0),
+      },
+    }));
+    expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({ id: 'order-1' }),
+      data: { status: 'PARTIALLY_REFUNDED' },
+    }));
+    expect(tx.orderAudit.create).toHaveBeenCalledWith(expect.objectContaining({
+      data: expect.objectContaining({ action: 'COD_REFUND_CONFIRMED', toStatus: 'PARTIALLY_REFUNDED' }),
+    }));
+  });
+\n});\n
