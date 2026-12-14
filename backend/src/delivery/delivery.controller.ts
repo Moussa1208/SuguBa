@@ -19,6 +19,38 @@ import { DeliveryService } from './delivery.service';
 export class DeliveryController {
   constructor(private readonly deliveryService: DeliveryService) {}
 
+  @Post(':id/cash-collection/declaration')
+  declareCashCollection(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      amount: z.number().int().positive().safe(),
+      note: z.string().trim().max(500).optional(),
+    }))) body: { amount: number; note?: string },
+  ) {
+    return this.deliveryService.declareCashCollection(user, id, body.amount, body.note);
+  }
+
+  @Post('cash-collections/:id/verify')
+  verifyCashCollection(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+  ) {
+    return this.deliveryService.verifyCashCollection(user, id);
+  }
+
+  @Post('cash-collections/:id/remittance')
+  remitCashCollection(
+    @CurrentUser() user: RequestUser,
+    @Param('id', ParseUUIDPipe) id: string,
+    @Body(new ZodValidationPipe(z.object({
+      amount: z.number().int().positive().safe(),
+      reference: z.string().trim().max(120).optional(),
+    }))) body: { amount: number; reference?: string },
+  ) {
+    return this.deliveryService.remitCashCollection(user, id, body.amount, body.reference);
+  }
+
   @Post(':id/otp')
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 3 } })
