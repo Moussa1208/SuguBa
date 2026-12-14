@@ -48,7 +48,7 @@ export class CreateCheckoutDto {
   @IsString() @MaxLength(128)
   idempotencyKey!: string;
 
-  @Equals(PaymentMethod.MOBILE_MONEY)
+  @IsEnum(PaymentMethod)
   paymentMethod!: PaymentMethod;
 
   @IsOptional() @IsString()
