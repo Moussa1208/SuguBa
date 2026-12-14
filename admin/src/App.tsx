@@ -1250,6 +1250,23 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
   });
   const isParent = mode === 'parent';
   const requiresParent = mode === 'child';
+
+  // A category cannot be assigned to itself or to one of its descendants.
+  const excludedParentIds = new Set<string>();
+  if (category) {
+    excludedParentIds.add(category.id);
+    let changed = true;
+    while (changed) {
+      changed = false;
+      for (const item of categories) {
+        if (item.parentId && excludedParentIds.has(item.parentId) && !excludedParentIds.has(item.id)) {
+          excludedParentIds.add(item.id);
+          changed = true;
+        }
+      }
+    }
+  }
+  const availableParents = categories.filter((item) => !excludedParentIds.has(item.id));
   return (
     <form
       className="crud-form"
@@ -1283,8 +1300,7 @@ function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel 
             onChange={(event) => setForm({ ...form, parentId: event.target.value })}
           >
             {!requiresParent && <option value="">Aucune (catégorie principale)</option>}
-            {categories
-              .filter((item) => item.id !== category?.id)
+            {availableParents
               .map((item) => <option key={item.id} value={item.id}>{item.parent ? `${item.parent.name} / ` : ''}{item.name}</option>)}
           </select>
           {requiresParent && <small>Choisissez la catégorie dans laquelle cette sous-catégorie sera rangée.</small>}
