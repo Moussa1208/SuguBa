@@ -386,7 +386,13 @@ export class DeliveryService {
       include: {
         order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true,
           subtotalProducts: true, discountAmount: true, deliveryFee: true, paidAt: true,
-          deliveredAt: true, createdAt: true, shop: { select: { id: true, name: true } } } },
+          deliveredAt: true, createdAt: true, shop: { select: { id: true, name: true } },
+          audits: {
+            where: { action: 'COD_RECONCILIATION_NOTE' },
+            orderBy: { createdAt: 'desc' },
+            take: 50,
+            include: { actor: { select: { id: true, name: true } } },
+          } } },
         driver: { select: { id: true, name: true, phone: true } },
         verifier: { select: { id: true, name: true } },
         receiver: { select: { id: true, name: true } },
