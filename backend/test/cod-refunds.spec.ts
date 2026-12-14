@@ -46,6 +46,7 @@ describe('COD refunds', () => {
       productAmount: new Prisma.Decimal(1000),
       deliveryAmount: new Prisma.Decimal(0),
       reference: 'REF-1001',
+      reason: 'Article retourné',
     };
     const tx = { codRefund: { findUnique: jest.fn().mockResolvedValue(previous) } };
     const { service, prisma } = makeService(tx);
