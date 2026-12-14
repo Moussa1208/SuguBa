@@ -49,6 +49,23 @@ export class DeliveryController {
     return this.deliveryService.listCashCollections(user, filters);
   }
 
+  @Get('cash-collections/reconciliation')
+  reconcileCashCollections(
+    @CurrentUser() user: RequestUser,
+    @Query(new ZodValidationPipe(z.object({
+      status: z.nativeEnum(CashCollectionStatus).optional(),
+      from: z.coerce.date().optional(),
+      to: z.coerce.date().optional(),
+      page: z.coerce.number().int().positive().max(100000).default(1),
+      limit: z.coerce.number().int().positive().max(100).default(50),
+    }).refine((value) => !value.from || !value.to || value.from <= value.to, {
+      message: 'La date de début doit précéder la date de fin.',
+      path: ['to'],
+    }))) filters: { status?: CashCollectionStatus; from?: Date; to?: Date; page: number; limit: number },
+  ) {
+    return this.deliveryService.reconcileCashCollections(user, filters);
+  }
+
   @Get('cash-collections/:id')
   getCashCollection(
     @CurrentUser() user: RequestUser,
