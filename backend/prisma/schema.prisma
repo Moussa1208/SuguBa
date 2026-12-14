@@ -31,6 +31,8 @@ model User {
   favorites           Favorite[]
   customerOrders      Order[]            @relation("CustomerOrders")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
+  manualPaymentSubmissions ManualPaymentSubmission[] @relation("ManualPaymentCustomer")
+  reviewedManualPayments   ManualPaymentSubmission[] @relation("ManualPaymentReviewer")
   processedOrders     Order[]            @relation("ProcessedOrders")
   assignedDeliveries  Order[]            @relation("AssignedDriverOrders")
   driverAudits         DriverAudit[]       @relation("DriverAuditSubject")
@@ -399,6 +401,7 @@ model OrderGroup {
   customer User    @relation("CustomerOrderGroups", fields: [customerId], references: [id], onDelete: Restrict)
   orders   Order[]
   promotionUsages PromotionUsage[]
+  manualPaymentSubmissions ManualPaymentSubmission[]
 
   @@index([customerId, createdAt])
   @@index([status, createdAt])
@@ -434,6 +437,7 @@ model Order {
   driverId                   String?
   items                      OrderItem[]
   payments                   PaymentTransaction[]
+  manualPaymentSubmissions   ManualPaymentSubmission[]
   promotionUsage             PromotionUsage?
   commission                 OrderCommission?
   refunds                    PaymentRefund[]
@@ -661,6 +665,13 @@ enum PaymentTransactionStatus {
   PARTIALLY_REFUNDED
 }
 
+enum ManualPaymentStatus {
+  PENDING_REVIEW
+  APPROVED
+  REJECTED
+  CANCELLED
+}
+
 enum CommissionStatus {
   HELD
   EARNED
@@ -743,6 +754,39 @@ model MerchantWallet {
   payouts       MerchantPayout[]
 
   @@map("merchant_wallets")
+}
+
+model ManualPaymentSubmission {
+  id                  String             @id @default(uuid())
+  customerId          String
+  orderGroupId        String?
+  orderId             String?
+  provider            PaymentProvider
+  amount              Decimal            @db.Decimal(14, 2)
+  currency            String             @default("XOF")
+  payerPhone          String
+  transactionReference String
+  proofStorageKey     String
+  status              ManualPaymentStatus @default(PENDING_REVIEW)
+  idempotencyKey      String             @unique
+  submittedAt         DateTime           @default(now())
+  reviewedAt          DateTime?
+  reviewedById        String?
+  rejectionReason     String?
+  createdAt           DateTime           @default(now())
+  updatedAt           DateTime           @updatedAt
+
+  customer   User       @relation("ManualPaymentCustomer", fields: [customerId], references: [id], onDelete: Restrict)
+  reviewer   User?      @relation("ManualPaymentReviewer", fields: [reviewedById], references: [id], onDelete: Restrict)
+  orderGroup OrderGroup? @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
+  order      Order?     @relation(fields: [orderId], references: [id], onDelete: Restrict)
+
+  @@unique([provider, transactionReference])
+  @@index([customerId, createdAt])
+  @@index([status, submittedAt])
+  @@index([orderGroupId, status])
+  @@index([orderId, status])
+  @@map("manual_payment_submissions")
 }
 
 model PaymentTransaction {
