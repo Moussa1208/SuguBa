@@ -17,9 +17,10 @@ import PeriodClosing from './PeriodClosing';
 import FinanceAuditHistory from './FinanceAuditHistory';
 import ReconciliationModule from './ReconciliationModule';
 import PayoutsManagement from './PayoutsManagement';
+import CodCashReconciliation from './CodCashReconciliation';
 
-type Tab='overview'|'commissions'|'balances'|'expenses'|'ledger'|'reports'|'closing'|'reconciliation'|'payouts'|'audit';
-const tabs:Array<{id:Tab;label:string}>=[{id:'overview',label:'Vue générale'},{id:'commissions',label:'Commissions'},{id:'balances',label:'Soldes commerçants'},{id:'expenses',label:'Dépenses'},{id:'ledger',label:'Journal comptable'},{id:'reports',label:'Rapports'},{id:'closing',label:'Clôture'},{id:'reconciliation',label:'Rapprochement Mobile Money'},{id:'payouts',label:'Reversements'},{id:'audit',label:'Audit'}];
+type Tab='overview'|'commissions'|'balances'|'expenses'|'ledger'|'reports'|'closing'|'reconciliation'|'cod-cash'|'payouts'|'audit';
+const tabs:Array<{id:Tab;label:string}>=[{id:'overview',label:'Vue générale'},{id:'commissions',label:'Commissions'},{id:'balances',label:'Soldes commerçants'},{id:'expenses',label:'Dépenses'},{id:'ledger',label:'Journal comptable'},{id:'reports',label:'Rapports'},{id:'closing',label:'Clôture'},{id:'reconciliation',label:'Rapprochement Mobile Money'},{id:'cod-cash',label:'Rapprochement COD'},{id:'payouts',label:'Reversements'},{id:'audit',label:'Audit'}];
 export default function FinanceModule(){
  const [tab,setTab]=useState<Tab>('overview'),[days,setDays]=useState(30),[summary,setSummary]=useState<FinanceSummary|null>(null);
  const [commissions,setCommissions]=useState<FinancePage<CommissionRecord>|null>(null),[balances,setBalances]=useState<FinancePage<MerchantBalance>|null>(null),[ledger,setLedger]=useState<FinancePage<FinanceLedgerEntry>|null>(null),[payouts,setPayouts]=useState<AdminPayoutPage|null>(null);
@@ -38,6 +39,7 @@ export default function FinanceModule(){
   {tab==='reports'&&<FinancialReports/>}
   {tab==='closing'&&<PeriodClosing/>}
   {tab==='reconciliation'&&<ReconciliationModule/>}
+  {tab==='cod-cash'&&<CodCashReconciliation/>}
   {tab==='payouts'&&<PayoutsManagement/>}
   {tab==='audit'&&<FinanceAuditHistory payouts={payouts?.items??[]}/>}
   <p className="finance-note">Consultation uniquement. Les remboursements sont gérés dans Transactions ; aucun ajustement de journal, paiement ou reversement n’est déclenché ici. Les dépenses disposent désormais d’un registre et d’un circuit d’approbation. La clôture comptable applique désormais une double validation et un verrouillage des écritures.</p>
