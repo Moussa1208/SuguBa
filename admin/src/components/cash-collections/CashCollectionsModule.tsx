@@ -14,7 +14,7 @@ type Collection = {
 };
 type CollectionDetail = Collection & {
   discrepancyReason?: string | null; driverNote?: string | null;
-  order: Collection['order'] & { subtotalProducts: string | number; discountAmount: string | number; deliveryFee: string | number; paidAt?: string | null; deliveredAt?: string | null };
+  order: Collection['order'] & { subtotalProducts: string | number; discountAmount: string | number; deliveryFee: string | number; paidAt?: string | null; deliveredAt?: string | null; audits: Array<{id:string;action:string;reason:string|null;details?:{reviewAction?:string}|null;createdAt:string;actor:{id:string;name:string}}> };
   disputer?: { id: string; name: string } | null;
   adjustments: Array<{ id: string; amount: string | number; reason: string; reference?: string | null; createdAt: string; recordedBy: { name: string } }>;
   ledgerEntries: Array<{ id: string; journalId: string; type: string; account: string; direction: string; amount: string | number; currency: string; createdAt: string }>;
@@ -39,7 +39,7 @@ export default function CashCollectionsModule() {
   const [notice,setNotice] = useState('');
   const [reason,setReason] = useState('');
   const [adjustment,setAdjustment] = useState({amount:'',reason:'',reference:''});
-  const [remittance,setRemittance] = useState({amount:'',reference:''});
+  const [remittance,setRemittance] = useState({amount:'',reference:''});\n  const [reviewAction,setReviewAction] = useState<'ACKNOWLEDGED'|'INVESTIGATION_OPENED'|'RESOLVED'>('INVESTIGATION_OPENED');\n  const [reviewNote,setReviewNote] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true); setError('');
@@ -122,6 +122,23 @@ export default function CashCollectionsModule() {
         {canAdjust&&<div className="cash-action-card"><h4>Régulariser un écart</h4><label>Montant complémentaire (FCFA)<input type="number" min="1" step="1" value={adjustment.amount} onChange={e=>setAdjustment({...adjustment,amount:e.target.value})}/></label><label>Motif obligatoire<textarea value={adjustment.reason} onChange={e=>setAdjustment({...adjustment,reason:e.target.value})}/></label><label>Référence (facultative)<input value={adjustment.reference} onChange={e=>setAdjustment({...adjustment,reference:e.target.value})}/></label><button className="secondary-btn" type="button" disabled={busy||!Number.isSafeInteger(Number(adjustment.amount))||Number(adjustment.amount)<=0||adjustment.reason.trim().length<5} onClick={()=>void act('adjustments',{amount:Number(adjustment.amount),reason:adjustment.reason.trim(),reference:adjustment.reference.trim()||undefined},'Régularisation enregistrée.')}>Enregistrer la régularisation</button></div>}
         {canRemit&&<div className="cash-action-card cash-remittance-card"><h4>Confirmer la remise des espèces</h4><p>À utiliser uniquement après réception physique et comptage des espèces par SuguBa. Le montant doit être exact.</p><label>Montant reçu (FCFA)<input type="number" min="1" step="1" value={remittance.amount} onChange={e=>setRemittance({...remittance,amount:e.target.value})}/></label><label>Référence du reçu (facultative)<input value={remittance.reference} onChange={e=>setRemittance({...remittance,reference:e.target.value})}/></label><button className="primary-btn" type="button" disabled={busy||Number(remittance.amount)!==Number(selected.expectedAmount)} onClick={()=>void act('remittance',{amount:Number(remittance.amount),reference:remittance.reference.trim()||undefined},'Remise enregistrée : les fonds ont été comptabilisés.')}>Confirmer la réception des espèces</button></div>}
       </div>
+      <section className="cash-review-history">
+        <h4>Suivi et historique d’audit</h4>
+        <p className="muted">Les notes sont ajoutées à l’historique de la commande. Elles ne modifient jamais les écritures comptables et ne font pas disparaître une anomalie détectée.</p>
+        <div className="cash-review-form">
+          <label>Action de suivi<select value={reviewAction} onChange={e=>setReviewAction(e.target.value as typeof reviewAction)}>
+            <option value="INVESTIGATION_OPENED">Ouvrir / poursuivre l’investigation</option>
+            <option value="ACKNOWLEDGED">Anomalie prise en compte</option>
+            <option value="RESOLVED" disabled={['PENDING','PARTIAL','DISPUTED'].includes(selected.status)}>Clôturer le suivi (après régularisation)</option>
+          </select></label>
+          <label>Note de suivi<textarea value={reviewNote} maxLength={500} onChange={e=>setReviewNote(e.target.value)} placeholder="Contexte, vérification effectuée, justificatif consulté…" /></label>
+          <button type="button" className="secondary-btn" disabled={busy||reviewNote.trim().length<5||(reviewAction==='RESOLVED'&&['PENDING','PARTIAL','DISPUTED'].includes(selected.status))} onClick={()=>void act('review-notes',{action:reviewAction,note:reviewNote.trim()},'Note ajoutée à l’historique d’audit.').then(()=>setReviewNote(''))}>Ajouter à l’audit</button>
+        </div>
+        {selected.order.audits?.length?<div className="cash-review-events">{selected.order.audits.map(event=><article className="finance-audit" key={event.id}>
+          <strong>{event.details?.reviewAction==='RESOLVED'?'Suivi clôturé':event.details?.reviewAction==='ACKNOWLEDGED'?'Anomalie prise en compte':'Investigation ouverte / poursuivie'}</strong>
+          <span>{event.actor.name} · {date(event.createdAt)}</span><p>{event.reason??'—'}</p>
+        </article>)}</div>:<p className="muted">Aucune note de suivi pour cette collecte.</p>}
+      </section>
       <h4>Historique des régularisations</h4>{selected.adjustments.length?<div className="table-wrapper"><table className="data-table"><thead><tr><th>Date</th><th>Montant</th><th>Motif</th><th>Référence</th><th>Enregistré par</th></tr></thead><tbody>{selected.adjustments.map(a=><tr key={a.id}><td>{date(a.createdAt)}</td><td>{amount(a.amount)}</td><td>{a.reason}</td><td>{a.reference??'—'}</td><td>{a.recordedBy.name}</td></tr>)}</tbody></table></div>:<p className="muted">Aucune régularisation.</p>}
       <h4>Journal comptable associé</h4>{selected.ledgerEntries.length?<div className="table-wrapper"><table className="data-table"><thead><tr><th>Date</th><th>Journal</th><th>Compte</th><th>Sens</th><th>Montant</th></tr></thead><tbody>{selected.ledgerEntries.map(e=><tr key={e.id}><td>{date(e.createdAt)}</td><td>{e.journalId}</td><td>{e.account}</td><td>{e.direction}</td><td>{amount(e.amount)}</td></tr>)}</tbody></table></div>:<p className="muted">Aucune écriture comptable liée à ce stade.</p>}
     </div>}
