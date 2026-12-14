@@ -347,14 +347,22 @@ function App() {
     });
   };
 
-  const openCategoryForm = (category?: Category) => {
+  const openCategoryForm = (
+    category?: Category,
+    mode: 'parent' | 'child' | 'edit' = category ? 'edit' : 'parent',
+  ) => {
     setModal({
       kind: 'form',
-      title: category ? 'Modifier la catégorie' : 'Ajouter une catégorie',
+      title: category
+        ? 'Modifier la catégorie'
+        : mode === 'parent'
+          ? 'Ajouter une catégorie principale'
+          : 'Ajouter une sous-catégorie',
       content: (
         <CategoryForm
           category={category}
           categories={categories}
+          mode={mode}
           onCancel={() => setModal(null)}
           onSubmit={(payload) =>
             void mutate(
@@ -772,14 +780,28 @@ function App() {
             <PanelHeader
               label="Organisation du catalogue"
               title={`${categories.length} catégories`}
-              action={<button className="primary-btn" onClick={() => openCategoryForm()}>Ajouter</button>}
+              action={
+                <div className="panel-actions">
+                  <button className="ghost-btn" onClick={() => openCategoryForm(undefined, 'child')}>
+                    Ajouter une sous-catégorie
+                  </button>
+                  <button className="primary-btn" onClick={() => openCategoryForm(undefined, 'parent')}>
+                    Ajouter une catégorie principale
+                  </button>
+                </div>
+              }
             />
             <DataTable
               columns={['Catégorie', 'Parent', 'Produits', 'Sous-catégories', 'Actions']}
-              empty="Aucune catégorie."
-              rows={filtered(categories, (category) => `${category.name} ${category.slug}`).map((category) => [
-                <EntityTitle key="name" title={category.name} subtitle={category.slug} />,
-                category.parent?.name ?? 'Racine',
+              empty="Aucune catégorie. Commencez par ajouter une catégorie principale."
+              rows={filtered(categories, (category) => `${category.name} ${category.slug} ${category.parent?.name ?? ''}`).map((category) => [
+                <div key="name" className="category-tree-cell" style={{ paddingLeft: category.parent ? 22 : 0 }}>
+                  <EntityTitle
+                    title={category.parent ? `↳ ${category.name}` : category.name}
+                    subtitle={category.slug}
+                  />
+                </div>,
+                category.parent?.name ?? 'Catégorie principale',
                 category._count?.products ?? 0,
                 category._count?.children ?? 0,
                 <RowActions
@@ -1214,17 +1236,20 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
   );
 }
 
-function CategoryForm({ category, categories, onSubmit, onCancel }: {
+function CategoryForm({ category, categories, mode = 'edit', onSubmit, onCancel }: {
   category?: Category;
   categories: Category[];
+  mode?: 'parent' | 'child' | 'edit';
   onSubmit: (payload: Record<string, unknown>) => void;
   onCancel: () => void;
 }) {
   const [form, setForm] = useState({
     name: category?.name ?? '',
     slug: category?.slug ?? '',
-    parentId: category?.parentId ?? '',
+    parentId: mode === 'parent' ? '' : category?.parentId ?? '',
   });
+  const isParent = mode === 'parent';
+  const requiresParent = mode === 'child';
   return (
     <form
       className="crud-form"
@@ -1233,27 +1258,38 @@ function CategoryForm({ category, categories, onSubmit, onCancel }: {
         onSubmit({
           name: form.name,
           slug: form.slug || undefined,
-          parentId: form.parentId || null,
+          parentId: isParent ? null : form.parentId || null,
         });
       }}
     >
       <label>
         Nom
-        <input required minLength={2} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} />
+        <input required minLength={2} value={form.name} onChange={(event) => setForm({ ...form, name: event.target.value })} placeholder={isParent ? 'Ex. Électronique' : 'Ex. Téléphones'} />
       </label>
       <label>
         Slug
         <input value={form.slug} onChange={(event) => setForm({ ...form, slug: event.target.value })} placeholder="auto-généré" />
       </label>
-      <label className="form-wide">
-        Catégorie parente
-        <select value={form.parentId} onChange={(event) => setForm({ ...form, parentId: event.target.value })}>
-          <option value="">Aucune</option>
-          {categories
-            .filter((item) => item.id !== category?.id)
-            .map((item) => <option key={item.id} value={item.id}>{item.parent ? `${item.parent.name} / ` : ''}{item.name}</option>)}
-        </select>
-      </label>
+      {isParent ? (
+        <div className="form-wide notice-box">
+          Cette catégorie sera créée à la racine du catalogue, sans catégorie parente.
+        </div>
+      ) : (
+        <label className="form-wide">
+          Catégorie parente
+          <select
+            required={requiresParent}
+            value={form.parentId}
+            onChange={(event) => setForm({ ...form, parentId: event.target.value })}
+          >
+            {!requiresParent && <option value="">Aucune (catégorie principale)</option>}
+            {categories
+              .filter((item) => item.id !== category?.id)
+              .map((item) => <option key={item.id} value={item.id}>{item.parent ? `${item.parent.name} / ` : ''}{item.name}</option>)}
+          </select>
+          {requiresParent && <small>Choisissez la catégorie dans laquelle cette sous-catégorie sera rangée.</small>}
+        </label>
+      )}
       <FormActions onCancel={onCancel} />
     </form>
   );
