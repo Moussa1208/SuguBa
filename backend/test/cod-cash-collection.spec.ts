@@ -122,6 +122,33 @@ describe('COD cash collection disputes and adjustments', () => {
       admin, collection.id, 500, 'Correction demandée',
     )).rejects.toBeInstanceOf(ConflictException);
   });
+  it('refuses cash remittance if the COD order is no longer delivered and unpaid', async () => {
+    const collection = {
+      id: 'collection-1',
+      status: 'VERIFIED',
+      expectedAmount: new Prisma.Decimal(5000),
+      collectedAmount: new Prisma.Decimal(5000),
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        status: 'CANCELLED',
+        paidAt: null,
+        commission: { status: 'HELD' },
+      },
+    };
+    const tx = {
+      cashCollection: { findUnique: jest.fn().mockResolvedValue(collection) },
+      merchantWallet: { findUnique: jest.fn() },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.remitCashCollection(admin, collection.id, 5000))
+      .rejects.toBeInstanceOf(ConflictException);
+    expect(tx.merchantWallet.findUnique).not.toHaveBeenCalled();
+  });
+
   it('rejects verification when the order total differs from the declared collection', async () => {
     const collection = {
       id: 'collection-1',
