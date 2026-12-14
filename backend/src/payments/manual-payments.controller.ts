@@ -1,10 +1,9 @@
 import {
-  BadRequestException, Body, Controller, ForbiddenException, Get, Headers, Param, ParseUUIDPipe,
-  Post, Query, Res, StreamableFile, UploadedFile, UseGuards, UseInterceptors,
+  BadRequestException, Body, Controller, ForbiddenException, Get, Param, ParseUUIDPipe,
+  Post, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { ManualPaymentStatus, PaymentProvider, Role } from '@prisma/client';
-import { Response } from 'express';
 import { IsEnum, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
