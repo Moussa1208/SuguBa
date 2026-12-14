@@ -39,9 +39,10 @@ describe('createCheckoutSchema', () => {
     expect(() => createCheckoutSchema.parse({ ...valid, items })).toThrow();
   });
 
-  it('does not enable cash on delivery in this checkout lot', () => {
-    expect(() => createCheckoutSchema.parse({
+  it('accepts cash on delivery for a multi-shop checkout', () => {
+    const parsed = createCheckoutSchema.parse({
       ...valid, paymentMethod: PaymentMethod.CASH_ON_DELIVERY,
-    })).toThrow();
+    });
+    expect(parsed.paymentMethod).toBe(PaymentMethod.CASH_ON_DELIVERY);
   });
 });
