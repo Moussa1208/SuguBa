@@ -60,8 +60,8 @@ export class DeliveryService {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable.');
     if (order.customerId !== user.id) throw new ForbiddenException('Cette commande ne vous appartient pas.');
-    if (order.status !== OrderStatus.DELIVERING || !order.paidAt || !order.driverId) {
-      throw new ConflictException('Le code est disponible uniquement pour une commande payée, affectée et en cours de livraison.');
+    if (order.status !== OrderStatus.DELIVERING || (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY') || !order.driverId) {
+      throw new ConflictException('Le code est disponible uniquement pour une commande éligible, affectée et en cours de livraison.');
     }
     if (order.deliveryOtpVerifiedAt) {
       throw new ConflictException('La livraison a déjà été confirmée.');
@@ -117,7 +117,7 @@ export class DeliveryService {
     const order = await this.prisma.order.findUnique({ where: { id: orderId } });
     if (!order) throw new NotFoundException('Commande introuvable.');
     if (order.driverId !== user.id) throw new ForbiddenException('Cette commande ne vous est pas affectée.');
-    if (order.status !== OrderStatus.DELIVERING || !order.paidAt) {
+    if (order.status !== OrderStatus.DELIVERING || (!order.paidAt && order.paymentMethod !== 'CASH_ON_DELIVERY')) {
       throw new ConflictException('La commande n’est pas éligible à une confirmation de livraison.');
     }
     if (order.deliveryOtpVerifiedAt) throw new ConflictException('Ce code a déjà été utilisé.');
@@ -184,6 +184,35 @@ export class DeliveryService {
         (!order.deliveryOtpVerifiedAt || !order.deliveryOtpHash)
       ) {
         throw new ForbiddenException('La vérification du code client est obligatoire.');
+      }
+
+      // COD delivery confirmation proves handover only. Cash collection and remittance
+      // are verified separately; never release a Mobile Money escrow for a COD order.
+      if (order.paymentMethod === 'CASH_ON_DELIVERY') {
+        if (order.paidAt) {
+          throw new ConflictException('Une commande COD ne doit pas être marquée payée avant la remise des espèces.');
+        }
+        if (order.driverId) {
+          await tx.orderAudit.create({
+            data: {
+              orderId,
+              actorId: order.driverId,
+              action: 'DELIVERY_CONFIRMED',
+              fromStatus: OrderStatus.DELIVERING,
+              toStatus: OrderStatus.DELIVERED,
+              details: { confirmationMethod: method, paymentMethod: 'CASH_ON_DELIVERY', cashCollectionPending: true },
+            },
+          });
+        }
+        return tx.order.update({
+          where: { id: orderId },
+          data: {
+            status: OrderStatus.DELIVERED,
+            deliveredAt: new Date(),
+            deliveryConfirmationMethod: method,
+            deliveryOtpHash: null,
+          },
+        });
       }
 
       const commission = await tx.orderCommission.findUnique({ where: { orderId } });
