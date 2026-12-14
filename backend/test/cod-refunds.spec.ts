@@ -338,4 +338,84 @@ describe('COD refunds', () => {
     expect(tx.orderAudit.create).not.toHaveBeenCalled();
   });
 
+
+  it('allocates sequential partial refunds cumulatively without commission rounding drift', async () => {
+    const refunds: any[] = [];
+    const commission: any = {
+      id: 'commission-1', shopId: 'shop-1', status: 'EARNED',
+      commissionBase: new Prisma.Decimal(4000), deliveryFee: new Prisma.Decimal(1000),
+      grossPlatformCommission: new Prisma.Decimal(600),
+      refundedProductAmount: new Prisma.Decimal(0), refundedDeliveryAmount: new Prisma.Decimal(0),
+    };
+    const wallet: any = {
+      id: 'wallet-1', availableBalance: new Prisma.Decimal(5000),
+      debtBalance: new Prisma.Decimal(0),
+    };
+    const order: any = {
+      id: 'order-1', paymentMethod: 'CASH_ON_DELIVERY', paidAt: new Date(),
+      totalAmount: new Prisma.Decimal(5000), status: 'DELIVERED',
+      cashCollection: { status: 'REMITTED' }, commission,
+    };
+    const tx: any = {
+      codRefund: {
+        findUnique: jest.fn().mockResolvedValue(null),
+        aggregate: jest.fn(async () => ({
+          _sum: {
+            amount: refunds.reduce((sum, item) => sum.add(item.amount), new Prisma.Decimal(0)),
+            productAmount: refunds.reduce((sum, item) => sum.add(item.productAmount), new Prisma.Decimal(0)),
+            deliveryAmount: refunds.reduce((sum, item) => sum.add(item.deliveryAmount), new Prisma.Decimal(0)),
+          },
+        })),
+        create: jest.fn(async ({ data }) => {
+          const created = { id: `cod-refund-${refunds.length + 1}`, ...data };
+          refunds.push(created);
+          return created;
+        }),
+      },
+      order: {
+        findUnique: jest.fn(async () => order),
+        updateMany: jest.fn(async ({ data }) => {
+          order.status = data.status;
+          return { count: 1 };
+        }),
+      },
+      merchantWallet: {
+        findUnique: jest.fn(async () => wallet),
+        update: jest.fn(async ({ data }) => {
+          if (data.availableBalance?.decrement) wallet.availableBalance = wallet.availableBalance.sub(data.availableBalance.decrement);
+          if (data.debtBalance?.increment) wallet.debtBalance = wallet.debtBalance.add(data.debtBalance.increment);
+          return wallet;
+        }),
+      },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+      orderCommission: {
+        update: jest.fn(async ({ data }) => {
+          commission.refundedProductAmount = data.refundedProductAmount;
+          commission.refundedDeliveryAmount = data.refundedDeliveryAmount;
+          if (data.status) commission.status = data.status;
+          return commission;
+        }),
+      },
+      orderAudit: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const { service } = makeService(tx);
+
+    await service.refundCod({
+      orderId: 'order-1', productAmount: 1000, deliveryAmount: 0,
+      reason: 'Premier remboursement partiel', reference: 'REF-PART-01',
+      idempotencyKey: 'cod-refund-part-001', requestedById: admin.id,
+    });
+    await service.refundCod({
+      orderId: 'order-1', productAmount: 1000, deliveryAmount: 0,
+      reason: 'Deuxième remboursement partiel', reference: 'REF-PART-02',
+      idempotencyKey: 'cod-refund-part-002', requestedById: admin.id,
+    });
+
+    expect(refunds.map((item) => Number(item.platformProductAmount.toFixed(0)))).toEqual([150, 150]);
+    expect(refunds.map((item) => Number(item.merchantProductAmount.toFixed(0)))).toEqual([850, 850]);
+    expect(commission.refundedProductAmount.equals(new Prisma.Decimal(2000))).toBe(true);
+    expect(wallet.availableBalance.equals(new Prisma.Decimal(3300))).toBe(true);
+    expect(tx.codRefund.aggregate).toHaveBeenCalledTimes(2);
+  });
+
 });
