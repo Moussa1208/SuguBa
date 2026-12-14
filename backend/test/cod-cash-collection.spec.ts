@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, ForbiddenException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, NotFoundException } from '@nestjs/common';
 import { Prisma, Role } from '@prisma/client';
 import { DeliveryService } from '../src/delivery/delivery.service';
 import { PrismaService } from '../src/prisma/prisma.service';
