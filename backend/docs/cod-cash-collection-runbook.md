@@ -79,5 +79,21 @@ Toute incohérence bloque la vérification. Ne pas corriger directement les sold
 
 - Les contrôles automatisés CI valident les tests et analyses du dépôt, mais ne remplacent pas une recette d'intégration sur une base PostgreSQL de test avec migrations appliquées.
 - L'interface d'administration dédiée à la gestion des collectes fait partie du lot d'interface ultérieur.
-- Le service de remboursement actuel exige une transaction Mobile Money confirmée et rapprochée : le remboursement d'une commande COD remise et payée n'est donc pas encore pris en charge automatiquement. Il devra être traité dans le lot suivant avec une procédure de remboursement manuel tracée et ses écritures comptables.
+- Le remboursement COD est distinct de `PaymentRefund` Mobile Money. L'endpoint administrateur `POST /admin/orders/:orderId/cod-refunds` exige une commande COD livrée, intégralement remise (`CashCollection.REMITTED`), un motif, une référence justificative et une clé d'idempotence. Le remboursement peut être partiel ou total ; la part commerçant est débitée du disponible puis portée en dette si nécessaire, la part plateforme réduit le produit de commission, et le journal enregistre la sortie de caisse (`CASH_BANK`). Le traitement est atomique et sérialisable. Le remboursement physique au client doit être effectué et contrôlé par l'équipe financière avant d'enregistrer cette confirmation.
 - Ce flux couvre la collecte et la remise COD ; l'intégration des opérateurs Mobile Money dépend toujours des documentations et accès API fournisseurs.
+
+## Remboursement manuel COD
+
+Endpoint réservé à ADMIN / super-admin :
+
+`POST /admin/orders/:orderId/cod-refunds`
+
+Corps attendu :
+- `productAmount` et `deliveryAmount` en FCFA entiers ;
+- `reason` (5 à 500 caractères) ;
+- `reference` justificative (4 à 120 caractères) ;
+- `idempotencyKey` unique (12 à 120 caractères).
+
+Conditions : commande COD livrée, remise de caisse confirmée et commande payée. Les remboursements cumulés ne peuvent dépasser ni l'assiette produits, ni les frais de livraison, ni le total encaissé. La ressource `CodRefund` et ses écritures `REFUND` restent séparées de `PaymentRefund` et des transactions Mobile Money. Une clé déjà utilisée avec les mêmes montants et la même référence retourne l'opération existante ; toute réutilisation incohérente est rejetée.
+
+La référence saisie constitue une preuve de rapprochement administratif, pas une preuve automatique de transfert bancaire ou mobile : le justificatif doit être contrôlé hors système avant confirmation.
