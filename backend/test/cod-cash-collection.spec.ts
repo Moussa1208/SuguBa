@@ -316,6 +316,55 @@ describe('COD cash collection disputes and adjustments', () => {
     }));
   });
 
+  it('rejects verification when its compare-and-set loses to another operation', async () => {
+    const collection = {
+      id: 'collection-1',
+      status: 'DECLARED',
+      collectedAmount: new Prisma.Decimal(5000),
+      expectedAmount: new Prisma.Decimal(5000),
+      currency: 'XOF',
+      order: {
+        id: 'order-1',
+        shopId: 'shop-1',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        status: 'DELIVERED',
+        paidAt: null,
+        subtotalProducts: new Prisma.Decimal(5000),
+        discountAmount: new Prisma.Decimal(0),
+        deliveryFee: new Prisma.Decimal(0),
+        totalAmount: new Prisma.Decimal(5000),
+      },
+    };
+    const tx = {
+      cashCollection: {
+        findUnique: jest.fn().mockResolvedValue(collection),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+      orderCommission: {
+        create: jest.fn().mockResolvedValue({
+          id: 'commission-1',
+          netMerchantAmount: new Prisma.Decimal(4250),
+          netPlatformAmount: new Prisma.Decimal(750),
+        }),
+      },
+      merchantWallet: { upsert: jest.fn().mockResolvedValue({ id: 'wallet-1' }) },
+      ledgerEntry: { create: jest.fn().mockResolvedValue({}) },
+    };
+    const prisma = { $transaction: jest.fn((callback) => callback(tx)) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.verifyCashCollection(admin, collection.id))
+      .rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.cashCollection.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: collection.id, status: 'DECLARED' },
+    }));
+    expect(prisma.$transaction).toHaveBeenCalledWith(
+      expect.any(Function),
+      { isolationLevel: Prisma.TransactionIsolationLevel.Serializable },
+    );
+  });
+
   it('prevents a second verification from creating another commission or journal', async () => {
     const collection = {
       id: 'collection-1',
