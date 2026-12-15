@@ -18,7 +18,7 @@ export class AuthService {
     private readonly googleIdentity: GoogleIdentityService,
   ) {}
 
-  async login(loginInput: LoginInput) {
+  async login(loginInput: LoginInput, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
     const user = loginInput.identifier
       ? await this.findByIdentifier(loginInput.identifier)
       : await this.prisma.user.findFirst({
@@ -45,7 +45,7 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte n’est pas actif.');
     }
 
-    return this.issueSession(user);
+    return this.issueSession(user, sessionMetadata);
   }
 
   async loginMerchantDossier(loginInput: LoginInput) {
@@ -195,7 +195,7 @@ export class AuthService {
     }
   }
 
-  async googleLogin(idToken: string) {
+  async googleLogin(idToken: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
     const identity = await this.googleIdentity.verify(idToken);
     const user = await this.prisma.user.upsert({
       where: { googleSubject: identity.subject },
@@ -205,10 +205,13 @@ export class AuthService {
     if (user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Ce compte n’est pas actif.');
     }
-    return this.issueSession(user);
+    return this.issueSession(user, sessionMetadata);
   }
 
-  private async issueSession(user: Pick<User, 'id' | 'phone' | 'username' | 'name' | 'role' | 'status'>) {
+  private async issueSession(
+    user: Pick<User, 'id' | 'phone' | 'username' | 'name' | 'role' | 'status'>,
+    sessionMetadata?: { ipAddress?: string; userAgent?: string | null },
+  ) {
     const access = await this.prisma.user.findUniqueOrThrow({
       where: { id: user.id },
       select: {
@@ -223,7 +226,15 @@ export class AuthService {
       access.isSuperAdmin,
     );
     const sessionId = user.role === Role.ADMIN
-      ? (await this.prisma.adminSession.create({ data: { userId: user.id, expiresAt: this.adminSessionExpiry() }, select: { id: true } })).id
+      ? (await this.prisma.adminSession.create({
+          data: {
+            userId: user.id,
+            expiresAt: this.adminSessionExpiry(),
+            ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null,
+            userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null,
+          },
+          select: { id: true },
+        })).id
       : undefined;
     const payload = {
       sub: user.id,
