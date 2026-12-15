@@ -251,6 +251,8 @@ export class AuthService {
 
   async setupMfa(setupToken: string) {
     const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+    const existingMfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
+    if (existingMfa?.enabledAt) throw new UnauthorizedException('La MFA est déjà activée pour ce compte.');
     const secret = this.generateBase32Secret();
     const encrypted = this.encryptMfaSecret(secret);
     await this.prisma.adminMfa.upsert({
@@ -267,6 +269,7 @@ export class AuthService {
   async enableMfa(setupToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
     const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
+    if (mfa?.enabledAt) throw new UnauthorizedException('La MFA est déjà activée pour ce compte.');
     if (!mfa?.pendingSecretEncrypted || !mfa.pendingExpiresAt || mfa.pendingExpiresAt <= new Date()) {
       throw new UnauthorizedException('La configuration MFA a expiré. Recommencez.');
     }
