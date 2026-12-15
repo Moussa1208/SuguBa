@@ -732,3 +732,44 @@ describe('COD cash collection administration queries', () => {
       .rejects.toBeInstanceOf(NotFoundException);
   });
 });
+
+
+describe('COD cash collection driver queries', () => {
+  const driver = { id: 'driver-1', phone: null, role: Role.DRIVER };
+  const admin = { id: 'admin-1', phone: null, role: Role.ADMIN };
+
+  it('returns only the authenticated driver collections with pagination', async () => {
+    const rows = [{ id: 'collection-1', driverId: driver.id, status: 'PENDING' }];
+    const tx = {
+      cashCollection: {
+        findMany: jest.fn().mockResolvedValue(rows),
+        count: jest.fn().mockResolvedValue(21),
+      },
+    };
+    const prisma = {
+      $transaction: jest.fn((operations) => Promise.all(operations)),
+      cashCollection: tx.cashCollection,
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    const result = await service.listMyCashCollections(driver, 2, 10);
+
+    expect(tx.cashCollection.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { driverId: driver.id }, skip: 10, take: 10,
+    }));
+    expect(tx.cashCollection.count).toHaveBeenCalledWith({ where: { driverId: driver.id } });
+    expect(result).toEqual({
+      items: rows, pagination: { page: 2, limit: 10, total: 21, totalPages: 3 },
+    });
+  });
+
+  it('blocks non-driver access before querying collections', async () => {
+    const prisma = { $transaction: jest.fn(), cashCollection: { findMany: jest.fn() } };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    await expect(service.listMyCashCollections(admin, 1, 20))
+      .rejects.toBeInstanceOf(ForbiddenException);
+    expect(prisma.$transaction).not.toHaveBeenCalled();
+    expect(prisma.cashCollection.findMany).not.toHaveBeenCalled();
+  });
+});
