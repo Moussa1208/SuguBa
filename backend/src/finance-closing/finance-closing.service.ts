@@ -54,17 +54,21 @@ export class FinanceClosingService {
       this.prisma.merchantPayout.count({ where: { createdAt: where.createdAt, status: { in: [MerchantPayoutStatus.REQUESTED, MerchantPayoutStatus.PROCESSING] } } }),
       this.prisma.expense.count({ where: { expenseDate: { gte: period.startsAt, lt: period.endsAt }, status: { in: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] } } }),
     ]);
+    // Decimal amounts are stored with two fractional digits. Accumulate in integer
+    // minor units so floating-point rounding cannot hide or invent a journal imbalance.
     const journals = new Map<string, { debit: number; credit: number }>();
-    let debitTotal = 0, creditTotal = 0;
+    let debitMinorTotal = 0, creditMinorTotal = 0;
     for (const entry of entries) {
-      const amount = Number(entry.amount);
+      const amountMinor = Math.round(Number(entry.amount) * 100);
       const key = entry.journalId + ':' + entry.currency;
       const current = journals.get(key) ?? { debit: 0, credit: 0 };
-      if (entry.direction === 'DEBIT') { current.debit += amount; debitTotal += amount; }
-      else { current.credit += amount; creditTotal += amount; }
+      if (entry.direction === 'DEBIT') { current.debit += amountMinor; debitMinorTotal += amountMinor; }
+      else { current.credit += amountMinor; creditMinorTotal += amountMinor; }
       journals.set(key, current);
     }
-    const unbalancedJournals = [...journals.values()].filter(x => Math.abs(x.debit - x.credit) > 0.005).length;
+    const unbalancedJournals = [...journals.values()].filter(x => x.debit !== x.credit).length;
+    const debitTotal = debitMinorTotal / 100;
+    const creditTotal = creditMinorTotal / 100;
     const checks = [
       { key: 'journals', label: 'Équilibre des journaux débit/crédit', count: unbalancedJournals, blocking: unbalancedJournals > 0 },
       { key: 'payments', label: 'Paiements Mobile Money en attente', count: pendingPayments, blocking: pendingPayments > 0 },
