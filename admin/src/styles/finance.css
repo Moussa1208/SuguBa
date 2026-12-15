@@ -607,3 +607,11 @@
 @media(max-width:760px) {
   .finance-module .finance-section .data-table { min-width:1020px; }
 }
+
+/* Commission rate form: labels own their fields; no inline text/input collisions. */
+.finance-module .commission-rate-form{display:grid;grid-template-columns:minmax(180px,.72fr) minmax(280px,1.35fr) auto;align-items:end;gap:14px;width:100%;min-width:0;margin:16px 0 10px;padding:16px;border:1px solid var(--sg-border,#e7e8e1);border-radius:14px;background:var(--sg-surface,#fff)}
+.finance-module .commission-rate-form label{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:7px;min-width:0;color:var(--sg-ink,#17211f);font-size:.84rem;font-weight:650;line-height:1.4}
+.finance-module .commission-rate-form input{display:block;width:100%;min-width:0;max-width:100%;min-height:44px;padding:10px 12px;border:1px solid var(--sg-border,#d8ddd5);border-radius:10px;background:#fff;color:var(--sg-ink,#17211f);font:inherit}
+.finance-module .commission-rate-form button{min-height:44px;max-width:100%;white-space:normal;line-height:1.35}
+@media(max-width:900px){.finance-module .commission-rate-form{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-module .commission-rate-form button{grid-column:1/-1;justify-self:start}}
+@media(max-width:600px){.finance-module .commission-rate-form{grid-template-columns:minmax(0,1fr);padding:13px}.finance-module .commission-rate-form button{width:100%}}
