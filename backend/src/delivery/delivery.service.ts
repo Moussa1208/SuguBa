@@ -230,6 +230,27 @@ export class DeliveryService {
     };
   }
 
+  async listMyCashCollections(user: RequestUser, page = 1, limit = 20) {
+    if (user.role !== Role.DRIVER) throw new ForbiddenException('Réservé au livreur.');
+    const [items, total] = await this.prisma.$transaction([
+      this.prisma.cashCollection.findMany({
+        where: { driverId: user.id },
+        orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
+        skip: (page - 1) * limit,
+        take: limit,
+        select: {
+          id: true, orderId: true, expectedAmount: true, collectedAmount: true,
+          remittedAmount: true, currency: true, status: true, declaredAt: true,
+          verifiedAt: true, remittedAt: true, createdAt: true, updatedAt: true,
+          order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true,
+            createdAt: true, shop: { select: { id: true, name: true } } } },
+        },
+      }),
+      this.prisma.cashCollection.count({ where: { driverId: user.id } }),
+    ]);
+    return { items, pagination: { page, limit, total, totalPages: Math.ceil(total / limit) } };
+  }
+
   async reconcileCashCollections(
     user: RequestUser,
     filters: { from?: Date; to?: Date; status?: CashCollectionStatus; page?: number; limit?: number },
