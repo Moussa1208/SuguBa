@@ -322,7 +322,7 @@ function App() {
       setError('Les deux mots de passe ne correspondent pas.');
       return;
     }
-    setLoading(true);
+    setAuthSubmitting(true);
     try {
       const result = await apiRequest<{ message: string }>(
         '/auth/password/reset',
