@@ -70,6 +70,7 @@ model User {
   updatedNotificationSettings PlatformNotificationSettings[]
   adminSessions AdminSession[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
+  paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
   createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
   createdPromotions Promotion[] @relation("PromotionCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
@@ -1493,12 +1494,31 @@ model PaymentReconciliationLine {
   createdAt             DateTime                 @default(now())
   batch                 PaymentReconciliationBatch @relation(fields: [batchId], references: [id], onDelete: Cascade)
   paymentTransaction    PaymentTransaction?      @relation(fields: [paymentTransactionId], references: [id], onDelete: Restrict)
+  decisions             PaymentReconciliationDecision[]
 
   @@unique([batchId, rowNumber])
   @@index([batchId, status])
   @@index([externalTransactionId])
   @@index([providerReference])
   @@map("payment_reconciliation_lines")
+}
+
+
+model PaymentReconciliationDecision {
+  id                    String   @id @default(uuid())
+  lineId                String
+  actorId               String
+  decision              String
+  reason                String
+  previousStatus        ReconciliationLineStatus
+  paymentTransactionId  String?
+  createdAt             DateTime @default(now())
+  line                  PaymentReconciliationLine @relation(fields: [lineId], references: [id], onDelete: Restrict)
+  actor                 User     @relation("ReconciliationDecisionActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([lineId, createdAt])
+  @@index([actorId, createdAt])
+  @@map("payment_reconciliation_decisions")
 }
 
 model PlatformNotificationSettings {
