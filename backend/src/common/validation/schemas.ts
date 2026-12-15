@@ -81,7 +81,7 @@ export const mfaVerifySchema = z.object({
 
 export const mfaDisableSchema = z.object({
   password: z.string().min(8).max(128),
-  code: z.string().regex(/^\\d{6}$/),
+  code: z.string().regex(/^\d{6}$/),
 });
 
 export const googleLoginSchema = z.object({
