@@ -162,7 +162,7 @@ export class WalletsController {
 
   @Get('admin/payout-reconciliation/:id')
   async payoutReconciliationDetail(@CurrentUser() user: RequestUser, @Param('id') id: string) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_view)) throw new ForbiddenException('Permission finance.payouts.view requise.');
     return this.wallets.payoutReconciliationBatchDetail(id);
   }
 
