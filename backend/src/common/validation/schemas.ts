@@ -56,6 +56,15 @@ export const merchantRegistrationSchema = z.object({
 });
 export type MerchantRegistrationInput = z.infer<typeof merchantRegistrationSchema>;
 
+export const passwordResetRequestSchema = z.object({
+  email: z.string().trim().email().max(254).toLowerCase(),
+});
+
+export const passwordResetSchema = z.object({
+  token: z.string().trim().min(64).max(128),
+  password: z.string().min(8).max(128),
+});
+
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1).max(8192),
 });
