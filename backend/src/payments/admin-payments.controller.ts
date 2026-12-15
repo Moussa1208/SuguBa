@@ -2,13 +2,14 @@ import {
   BadRequestException, Controller, ForbiddenException, Get, Inject, Param,
   ParseUUIDPipe, Query, UseGuards,
 } from '@nestjs/common';
-import { PaymentProvider, PaymentTransactionStatus, Role } from '@prisma/client';
+import { PaymentProvider, PaymentTransactionStatus } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { PrismaService } from '../prisma/prisma.service';
 import { PAYMENT_ADAPTERS, PaymentProviderAdapter } from './payment-provider.port';
 import { PaymentsService } from './payments.service';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 const PROVIDERS: Array<{ provider: PaymentProvider; label: string; manualFallback: boolean }> = [
   { provider: PaymentProvider.ORANGE_MONEY, label: 'Orange Money', manualFallback: true },
@@ -29,15 +30,13 @@ export class AdminPaymentsController {
     this.adapters = new Map(adapters.map((adapter) => [adapter.provider, adapter]));
   }
 
-  private assertAdmin(user: RequestUser) {
-    if (user.role !== Role.ADMIN) {
-      throw new ForbiddenException('Accès réservé aux administrateurs.');
-    }
+  private assertFinance(user: RequestUser, permission: string) {
+    if (!hasPermission(user, permission)) throw new ForbiddenException(`Permission requise: ${permission}`);
   }
 
   @Get('providers')
   async providers(@CurrentUser() user: RequestUser) {
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);
     const events = await this.prisma.paymentWebhookEvent.findMany({
       orderBy: { receivedAt: 'desc' },
       take: 30,
@@ -70,7 +69,7 @@ export class AdminPaymentsController {
 
   @Get('dashboard')
   async dashboard(@CurrentUser() user: RequestUser, @Query('days') days?: string) {
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);
     const parsed = days === undefined ? 30 : Number(days);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 365) {
       throw new BadRequestException('La période doit être comprise entre 1 et 365 jours.');
@@ -80,7 +79,7 @@ export class AdminPaymentsController {
 
   @Get()
   async list(@CurrentUser() user: RequestUser, @Query() query: Record<string, string | undefined>) {
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);
     const page = query.page === undefined ? 1 : Number(query.page);
     const limit = query.limit === undefined ? 20 : Number(query.limit);
     if (!Number.isInteger(page) || page < 1 || !Number.isInteger(limit) || limit < 1 || limit > 100) {
@@ -108,7 +107,7 @@ export class AdminPaymentsController {
 
   @Get(':id')
   async detail(@CurrentUser() user: RequestUser, @Param('id', ParseUUIDPipe) id: string) {
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);
     return this.payments.getAdminTransaction(id);
   }
 }

@@ -3,12 +3,13 @@ import {
   Post, Query, StreamableFile, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import { ManualPaymentStatus, PaymentProvider, Role } from '@prisma/client';
+import { ManualPaymentStatus, PaymentProvider } from '@prisma/client';
 import { IsEnum, IsString, MaxLength, MinLength } from 'class-validator';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { RequestUser } from '../common/types/request-user.type';
 import { ManualPaymentsService } from './manual-payments.service';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 
 class SubmitManualPaymentDto {
   @IsEnum(PaymentProvider) provider!: PaymentProvider;
@@ -26,7 +27,7 @@ type UploadedProof = { buffer:Buffer; mimetype:string; originalname:string; size
 @UseGuards(JwtAuthGuard)
 export class ManualPaymentsController {
   constructor(private readonly service:ManualPaymentsService){}
-  private assertAdmin(user:RequestUser){if(user.role!==Role.ADMIN)throw new ForbiddenException('Accès réservé aux administrateurs.');}
+  private assertFinance(user:RequestUser, permission:string){if(!hasPermission(user, permission))throw new ForbiddenException(`Permission requise: ${permission}`);}
 
   @Post(':targetType/:targetId')
   @UseInterceptors(FileInterceptor('proof',{limits:{fileSize:5*1024*1024,files:1}}))
@@ -61,7 +62,7 @@ export class ManualPaymentsController {
     @Query('status') status?:string,@Query('provider') provider?:string,
     @Query('page') page='1',@Query('limit') limit='20',
   ){
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);
     if(status&&!Object.values(ManualPaymentStatus).includes(status as ManualPaymentStatus)) throw new BadRequestException('Statut invalide.');
     if(provider && provider !== PaymentProvider.ORANGE_MONEY && provider !== PaymentProvider.MOOV_MONEY) throw new BadRequestException('Opérateur invalide.');
     const p=Number(page),l=Number(limit);
@@ -71,16 +72,16 @@ export class ManualPaymentsController {
 
   @Get('/admin/:id')
   adminDetail(@Param('id',ParseUUIDPipe) id:string,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.getAdmin(id);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);return this.service.getAdmin(id);
   }
 
   @Post('/admin/:id/approve')
   approve(@Param('id',ParseUUIDPipe) id:string,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.approve(id,user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_manage);return this.service.approve(id,user);
   }
 
   @Post('/admin/:id/reject')
   reject(@Param('id',ParseUUIDPipe) id:string,@Body() body:RejectManualPaymentDto,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.reject(id,body.reason,user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_manage);return this.service.reject(id,body.reason,user);
   }
 }

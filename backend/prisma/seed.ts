@@ -149,6 +149,29 @@ async function main() {
     },
   });
 
+  // The demo finance administrator receives only explicitly scoped finance rights.
+  // Every other catalog permission is denied, overriding the broad legacy ADMIN role.
+  const financePermissionCodes = [
+    'finance.payments.view', 'finance.payments.manage',
+    'finance.reconciliation.view', 'finance.reconciliation.import', 'finance.reconciliation.resolve',
+    'finance.expenses.view', 'finance.expenses.create', 'finance.expenses.submit',
+    'finance.expenses.approve', 'finance.expenses.reject', 'finance.expenses.pay',
+    'finance.periods.view', 'finance.periods.create', 'finance.periods.prepare',
+    'finance.periods.approve', 'finance.periods.lock',
+    'finance.reporting.view', 'finance.commission.manage', 'finance.refunds.create',
+    'finance.payouts.view', 'finance.payouts.reconcile', 'finance.payouts.review', 'finance.payouts.resolve',
+  ];
+  const permissionCatalog = await prisma.accessPermission.findMany({ select: { code: true } });
+  const financePermissionSet = new Set(financePermissionCodes);
+  await prisma.userPermission.deleteMany({ where: { userId: financeAdmin.id } });
+  await prisma.userPermission.createMany({
+    data: permissionCatalog.map(({ code }) => ({
+      userId: financeAdmin.id,
+      permissionCode: code,
+      allowed: financePermissionSet.has(code),
+    })),
+  });
+
   const driver1 = await prisma.user.upsert({
     where: { phone: driverPhone },
     update: { passwordHash, driverAvailable: true },

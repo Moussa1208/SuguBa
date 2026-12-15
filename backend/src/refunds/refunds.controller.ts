@@ -1,6 +1,6 @@
 import { Body, Controller, ForbiddenException, Param, ParseUUIDPipe, Post, UseGuards } from '@nestjs/common';
 import { IsInt, IsOptional, IsString, Min, MinLength, MaxLength } from 'class-validator';
-import { Role } from '@prisma/client';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
@@ -33,9 +33,7 @@ export class RefundsController {
     @Body() dto: CreateRefundDto,
     @CurrentUser() user: RequestUser,
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Les remboursements sont réservés aux administrateurs.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.refunds_create)) throw new ForbiddenException('Permission finance.refunds.create requise.');
     return this.refunds.refund({ ...dto, orderId, requestedById: user.id });
   }
 
@@ -45,9 +43,7 @@ export class RefundsController {
     @Body() dto: CreateCodRefundDto,
     @CurrentUser() user: RequestUser,
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Les remboursements sont réservés aux administrateurs.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.refunds_create)) throw new ForbiddenException('Permission finance.refunds.create requise.');
     return this.refunds.refundCod({ ...dto, orderId, requestedById: user.id });
   }
 
