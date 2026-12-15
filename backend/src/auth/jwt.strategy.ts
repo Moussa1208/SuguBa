@@ -65,7 +65,7 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       'wallets.approve_payout', 'wallets.manage_payout',
     ]);
     const requiresMfa = user.role === 'ADMIN' && (
-      user.isSuperAdmin || permissions.some((permission) => permission.startsWith('finance.') || sensitivePermissions.has(permission))
+      user.isSuperAdmin || Boolean(user.adminMfa?.enabledAt) || permissions.some((permission) => permission.startsWith('finance.') || sensitivePermissions.has(permission))
     );
 
     let sessionId: string | undefined;
