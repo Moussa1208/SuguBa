@@ -268,6 +268,106 @@ export class AuthService {
     return new Date(Date.now() + duration);
   }
 
+  async requestPasswordReset(rawEmail: string): Promise<{ message: string }> {
+    const message = 'Si un compte correspond à cette adresse, un lien de réinitialisation sera envoyé.';
+    const email = rawEmail.trim().toLowerCase();
+    const user = await this.prisma.user.findFirst({
+      where: { email: { equals: email, mode: 'insensitive' } },
+      select: { id: true, email: true, status: true },
+    });
+    if (!user || !user.email || user.status !== UserStatus.ACTIVE) return { message };
+
+    const apiKey = process.env.RESEND_API_KEY;
+    const from = process.env.RESEND_FROM_EMAIL;
+    const resetBaseUrl = process.env.PASSWORD_RESET_URL;
+    if (!apiKey || !from || !resetBaseUrl) {
+      this.logger.warn('Réinitialisation ignorée : Resend ou PASSWORD_RESET_URL n’est pas configuré.');
+      return { message };
+    }
+
+    const rawToken = randomBytes(32).toString('hex');
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const expiresAt = new Date(Date.now() + 30 * 60 * 1000);
+
+    await this.prisma.$transaction(async (tx) => {
+      await tx.passwordResetToken.updateMany({
+        where: { userId: user.id, usedAt: null },
+        data: { usedAt: new Date() },
+      });
+      await tx.passwordResetToken.create({
+        data: { userId: user.id, tokenHash, expiresAt },
+      });
+    });
+
+    try {
+      const resetUrl = new URL(resetBaseUrl);
+      resetUrl.searchParams.set('resetToken', rawToken);
+      const response = await fetch('https://api.resend.com/emails', {
+        method: 'POST',
+        headers: {
+          Authorization: 'Bearer ' + apiKey,
+          'Content-Type': 'application/json',
+        },
+        body: JSON.stringify({
+          from,
+          to: [user.email],
+          subject: 'SuguBa — Réinitialisation de votre mot de passe',
+          html: '<div style="font-family:Arial,sans-serif;line-height:1.6"><h2>Réinitialiser votre mot de passe</h2><p>Une demande de réinitialisation a été effectuée pour votre compte SuguBa.</p><p><a href="' + this.escapeResetHtml(resetUrl.toString()) + '">Choisir un nouveau mot de passe</a></p><p>Ce lien expire dans 30 minutes et ne peut être utilisé qu’une seule fois. Si vous n’êtes pas à l’origine de cette demande, ignorez cet e-mail.</p></div>',
+        }),
+      });
+      if (!response.ok) {
+        const details = (await response.text()).slice(0, 300);
+        throw new Error('Resend HTTP ' + response.status + ': ' + details);
+      }
+    } catch (error) {
+      await this.prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      this.logger.warn('Échec de livraison du lien de réinitialisation pour le compte ' + user.id + '.', error instanceof Error ? error.message : String(error));
+    }
+
+    return { message };
+  }
+
+  async resetPassword(rawToken: string, newPassword: string): Promise<{ message: string }> {
+    const tokenHash = createHash('sha256').update(rawToken).digest('hex');
+    const now = new Date();
+    const token = await this.prisma.passwordResetToken.findFirst({
+      where: { tokenHash, usedAt: null, expiresAt: { gt: now } },
+      select: { id: true, userId: true },
+    });
+    if (!token) throw new UnauthorizedException('Ce lien de réinitialisation est invalide ou a expiré.');
+
+    const passwordHash = await bcrypt.hash(newPassword, 12);
+    await this.prisma.$transaction(async (tx) => {
+      const claimed = await tx.passwordResetToken.updateMany({
+        where: { id: token.id, usedAt: null, expiresAt: { gt: now } },
+        data: { usedAt: now },
+      });
+      if (claimed.count !== 1) {
+        throw new UnauthorizedException('Ce lien de réinitialisation est invalide ou a expiré.');
+      }
+      await tx.user.update({
+        where: { id: token.userId },
+        data: { passwordHash },
+      });
+      await tx.adminSession.updateMany({
+        where: { userId: token.userId, revokedAt: null },
+        data: { revokedAt: now },
+      });
+      await tx.passwordResetToken.updateMany({
+        where: { userId: token.userId, id: { not: token.id }, usedAt: null },
+        data: { usedAt: now },
+      });
+    });
+
+    return { message: 'Votre mot de passe a été modifié. Vous pouvez vous connecter avec votre nouveau mot de passe.' };
+  }
+
+  private escapeResetHtml(value: string): string {
+    return value.replace(/[&<>"']/g, (character) => ({
+      '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
+    })[character] || character);
+  }
+
   async getMe(requestUser: RequestUser) {
     const userId = requestUser.id;
     const user = await this.prisma.user.findUnique({
