@@ -123,6 +123,7 @@ describe('client features', () => {
         { code: 'products.view_product' }, { code: 'products.add_product' },
       ]) },
       userPermission: { deleteMany: jest.fn(), createMany: jest.fn() },
+      adminPermissionAudit: { create: jest.fn() },
     };
     const prisma = {
       $transaction: jest.fn((callback) => callback(tx)),
