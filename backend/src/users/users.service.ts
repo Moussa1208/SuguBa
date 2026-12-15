@@ -16,6 +16,14 @@ import {
 import { resolvePermissions } from '../lib/permissions';
 import { RequestUser } from '../common/types/request-user.type';
 
+const delegablePermissions = new Set([
+  'shops.view_shop', 'shops.add_shop', 'shops.change_shop', 'shops.verify_shop',
+  'products.view_product', 'products.add_product', 'products.change_product', 'products.delete_product',
+  'orders.view_order', 'orders.add_order', 'orders.change_order_status', 'orders.cancel_order', 'orders.assign_driver',
+  'claims.view_claim', 'claims.manage_claim',
+  'messages.view_message', 'messages.reply_message',
+]);
+
 const unavailablePermissions = new Set([
   'subscriptions.view_subscription',
   'subscriptions.manage_subscription',
@@ -260,16 +268,23 @@ export class UsersService {
   }
 
   async permissionCatalog(actor: RequestUser) {
-    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    if (!actor.isSuperAdmin && !actor.permissions?.includes('users.manage_permissions')) {
+      throw new ForbiddenException('Permission manquante pour gérer les permissions.');
+    }
     const permissions = await this.prisma.accessPermission.findMany({ select: { code: true }, orderBy: { code: 'asc' } });
     return permissions.map((permission) => ({
       ...permission,
-      editable: !unavailablePermissions.has(permission.code),
+      editable: actor.isSuperAdmin
+        ? !unavailablePermissions.has(permission.code)
+        : delegablePermissions.has(permission.code),
     }));
   }
 
   async setPermissions(id: string, permissions: string[], actor: RequestUser) {
-    if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
+    if (!actor.isSuperAdmin && !actor.permissions?.includes('users.manage_permissions')) {
+      throw new ForbiddenException('Permission manquante pour gérer les permissions.');
+    }
+    if (id === actor.id) throw new ForbiddenException('Vous ne pouvez pas modifier vos propres permissions.');
     const selected = new Set(permissions);
     if (selected.size !== permissions.length) throw new BadRequestException('Permissions en double.');
     return this.prisma.$transaction(async (tx) => {
@@ -277,6 +292,7 @@ export class UsersService {
       const user = await tx.user.findUnique({
         where: { id },
         select: {
+          role: true,
           isSuperAdmin: true,
           accessRole: { select: { permissions: { select: { permissionCode: true } } } },
           permissionOverrides: { select: { permissionCode: true, allowed: true } },
@@ -284,12 +300,22 @@ export class UsersService {
       });
       if (!user) throw new NotFoundException('Utilisateur introuvable.');
       if (user.isSuperAdmin) throw new ForbiddenException('Les permissions du superadmin ne peuvent pas être modifiées.');
-      const catalog = await tx.accessPermission.findMany({ select: { code: true } });
-      if (permissions.some((code) => !catalog.some((entry) => entry.code === code))) {
-        throw new BadRequestException('Permission inconnue.');
+      if (!actor.isSuperAdmin && user.role !== Role.ADMIN) {
+        throw new ForbiddenException('Vous pouvez uniquement gérer les permissions des administrateurs.');
       }
+      const catalog = await tx.accessPermission.findMany({ select: { code: true } });
+      const catalogCodes = new Set(catalog.map((entry) => entry.code));
+      if (permissions.some((code) => !catalogCodes.has(code))) throw new BadRequestException('Permission inconnue.');
+
       const base = new Set(user.accessRole.permissions.map((item) => item.permissionCode));
       const current = new Set(resolvePermissions([...base], user.permissionOverrides, false));
+      if (!actor.isSuperAdmin) {
+        for (const code of catalogCodes) {
+          if (!delegablePermissions.has(code) && selected.has(code) !== current.has(code)) {
+            throw new ForbiddenException(`Cette permission est réservée au superadministrateur: ${code}`);
+          }
+        }
+      }
       if ([...unavailablePermissions].some((code) => selected.has(code) !== current.has(code))) {
         throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
       }
