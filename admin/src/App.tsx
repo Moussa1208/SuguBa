@@ -294,7 +294,7 @@ function App() {
 
   const submitForgotPassword = async (event: FormEvent) => {
     event.preventDefault();
-    setLoading(true);
+    setAuthSubmitting(true);
     setError('');
     setAuthNotice('');
     try {
