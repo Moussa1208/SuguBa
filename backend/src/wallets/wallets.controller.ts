@@ -1,7 +1,7 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Patch, Post, Query, UploadedFile, UseGuards, UseInterceptors } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { IsBoolean, IsEnum, IsInt, IsOptional, IsString, IsIn, IsDateString, Min, MinLength } from 'class-validator';
-import { MerchantPayoutMode, PaymentProvider, Role } from '@prisma/client';
+import { MerchantPayoutMode, PaymentProvider } from '@prisma/client';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
@@ -72,9 +72,7 @@ export class WalletsController {
     @Query('page') page = '1',
     @Query('limit') limit = '50',
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Accès réservé à ADMIN/SUPERADMIN.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_view)) throw new ForbiddenException('Permission finance.payouts.view requise.');
     const allowedStatuses = ['REQUESTED', 'PROCESSING', 'SUCCEEDED', 'FAILED', 'CANCELLED'];
     if (status && !allowedStatuses.includes(status)) throw new ForbiddenException('Filtre de statut de reversement invalide.');
     const currentPage = Math.max(1, Number.isInteger(Number(page)) ? Number(page) : 1);
@@ -132,9 +130,7 @@ export class WalletsController {
     @Param('payoutId') payoutId: string,
     @Body() dto: ReconcilePayoutDto,
   ) {
-    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.manage_payout)) {
-      throw new ForbiddenException('Permission wallets.manage_payout requise.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_reconcile)) throw new ForbiddenException('Permission finance.payouts.reconcile requise.');
     return this.wallets.recordPayoutReconciliation(payoutId, dto, user.id);
   }
 
@@ -144,9 +140,7 @@ export class WalletsController {
     @Param('payoutId') payoutId: string,
     @Body() dto: ReviewPayoutDto,
   ) {
-    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.approve_payout)) {
-      throw new ForbiddenException('Permission wallets.approve_payout requise.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_review)) throw new ForbiddenException('Permission finance.payouts.review requise.');
     return this.wallets.reviewManualPayout(payoutId, dto.reason, user.id);
   }
 
@@ -156,15 +150,13 @@ export class WalletsController {
     @Param('payoutId') payoutId: string,
     @Body() dto: ResolvePayoutDto,
   ) {
-    if (!user.isSuperAdmin && !hasPermission(user, PERMISSIONS.wallets.manage_payout)) {
-      throw new ForbiddenException('Permission wallets.manage_payout requise.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_resolve)) throw new ForbiddenException('Permission finance.payouts.resolve requise.');
     return this.wallets.resolveManualPayout(payoutId, dto.succeeded, dto.reason, user.id);
   }
 
   @Get('admin/payout-reconciliation')
   async listPayoutReconciliation(@CurrentUser() user: RequestUser) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_view)) throw new ForbiddenException('Permission finance.payouts.view requise.');
     return this.wallets.listPayoutReconciliationBatches();
   }
 
