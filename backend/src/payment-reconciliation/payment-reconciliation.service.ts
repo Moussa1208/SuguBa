@@ -147,7 +147,8 @@ export class PaymentReconciliationService {
   if(!reason||reason.length<8||reason.length>1000)throw new BadRequestException('La justification doit contenir entre 8 et 1 000 caractères.');
   if(input.decision!=='MATCH'&&input.decision!=='REJECT')throw new BadRequestException('Décision invalide.');
   if(input.decision==='MATCH'&&!input.paymentTransactionId)throw new BadRequestException('Sélectionnez la transaction SuguBa à rapprocher.');
-  return this.prisma.$transaction(async tx=>{
+  try {
+   return await this.prisma.$transaction(async tx=>{
    const line=await tx.paymentReconciliationLine.findUnique({where:{id:lineId},include:{batch:true}});
    if(!line)throw new NotFoundException('Ligne de rapprochement introuvable.');
    if(line.status===ReconciliationLineStatus.MATCHED)throw new ConflictException('Cette ligne est déjà rapprochée.');
@@ -170,7 +171,13 @@ export class PaymentReconciliationService {
     await tx.paymentReconciliationBatch.update({where:{id:line.batchId},data:{matchedRows,exceptionRows:line.batch.totalRows-matchedRows}});
    }
    return tx.paymentReconciliationDecision.create({data:{lineId:line.id,actorId:actor.id,decision:input.decision,reason,previousStatus:line.status,paymentTransactionId},include:{actor:{select:{id:true,name:true}}}});
-  });
+   });
+  } catch (error) {
+   if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+    throw new ConflictException('Cette transaction est déjà liée à une autre ligne de rapprochement.');
+   }
+   throw error;
+  }
  }
 
  list(){return this.prisma.paymentReconciliationBatch.findMany({orderBy:{createdAt:'desc'},take:50,include:{createdBy:{select:{id:true,name:true}}}});}
