@@ -642,8 +642,8 @@ function App() {
           )}
           {authNotice && <div className="success-box" role="status">{authNotice}</div>}
           {error && <div className="error-box" role="alert">{error}</div>}
-          <button className="primary-btn" disabled={loading || (authMode === 'reset' && !resetToken)}>
-            {loading ? 'Veuillez patienter…' : authMode === 'login' ? 'Se connecter' : authMode === 'forgot' ? 'Envoyer le lien' : 'Modifier le mot de passe'}
+          <button className="primary-btn" disabled={authSubmitting || (authMode === 'reset' && !resetToken)}>
+            {authSubmitting ? 'Veuillez patienter…' : authMode === 'login' ? 'Se connecter' : authMode === 'forgot' ? 'Envoyer le lien' : 'Modifier le mot de passe'}
           </button>
           {authMode === 'login' ? (
             <button type="button" className="ghost-btn" onClick={() => {
