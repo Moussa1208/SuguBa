@@ -106,6 +106,14 @@ function App() {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [login, setLogin] = useState({ identifier: '', password: '' });
+  const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset'>(() =>
+    new URLSearchParams(window.location.search).has('resetToken') ? 'reset' : 'login',
+  );
+  const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') ?? '');
+  const [recoveryEmail, setRecoveryEmail] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [authNotice, setAuthNotice] = useState('');
   const [shops, setShops] = useState<Shop[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
