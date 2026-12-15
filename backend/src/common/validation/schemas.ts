@@ -71,7 +71,7 @@ export const mfaSetupSchema = z.object({
 
 export const mfaEnableSchema = z.object({
   setupToken: z.string().min(20).max(4096),
-  code: z.string().regex(/^\\d{6}$/),
+  code: z.string().regex(/^\d{6}$/),
 });
 
 export const mfaVerifySchema = z.object({
