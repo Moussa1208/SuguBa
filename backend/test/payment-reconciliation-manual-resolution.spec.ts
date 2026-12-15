@@ -133,3 +133,72 @@ describe('Payment reconciliation manual resolution', () => {
     expect(tx.paymentReconciliationDecision.create).not.toHaveBeenCalled();
   });
 });
+
+describe('Payment reconciliation candidate search', () => {
+  const line = {
+    id: 'line-1',
+    amount: 15000,
+    currency: 'XOF',
+    status: ReconciliationLineStatus.AMOUNT_MISMATCH,
+    externalTransactionId: 'EXT-123',
+    providerReference: 'REF-123',
+    batch: { provider: PaymentProvider.ORANGE_MONEY },
+  };
+  const candidate = {
+    id: 'payment-1',
+    provider: PaymentProvider.ORANGE_MONEY,
+    status: PaymentTransactionStatus.PAID,
+    amount: 15000,
+    currency: 'XOF',
+    externalTransactionId: 'EXT-123',
+    providerReference: 'REF-123',
+  };
+
+  function setup(payments: any[] = [candidate], lineOverride: any = line) {
+    const prisma: any = {
+      paymentReconciliationLine: { findUnique: jest.fn().mockResolvedValue(lineOverride) },
+      paymentTransaction: { findMany: jest.fn().mockResolvedValue(payments) },
+    };
+    return { prisma, service: new PaymentReconciliationService(prisma) };
+  }
+
+  it('returns a compatible paid transaction for the same operator, amount and references', async () => {
+    const { prisma, service } = setup();
+
+    await expect(service.candidates('line-1', 'EXT-123')).resolves.toEqual([candidate]);
+    expect(prisma.paymentTransaction.findMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: expect.objectContaining({
+        provider: PaymentProvider.ORANGE_MONEY,
+        status: PaymentTransactionStatus.PAID,
+        currency: 'XOF',
+        amount: 15000,
+      }),
+      take: 10,
+    }));
+  });
+
+  it('does not return a candidate whose provider reference contradicts the imported line', async () => {
+    const contradictory = { ...candidate, providerReference: 'REF-OTHER' };
+    const { service } = setup([contradictory]);
+
+    await expect(service.candidates('line-1', 'EXT-123')).resolves.toEqual([]);
+  });
+
+  it('restricts the candidate query to the imported operator and exact amount', async () => {
+    const { prisma, service } = setup([]);
+
+    await expect(service.candidates('line-1', 'EXT-123')).resolves.toEqual([]);
+    const query = prisma.paymentTransaction.findMany.mock.calls[0][0].where;
+    expect(query.provider).toBe(PaymentProvider.ORANGE_MONEY);
+    expect(query.amount).toBe(15000);
+    expect(query.status).toBe(PaymentTransactionStatus.PAID);
+  });
+
+  it('refuses candidate search for a line already reconciled', async () => {
+    const reconciled = { ...line, status: ReconciliationLineStatus.MATCHED };
+    const { prisma, service } = setup([], reconciled);
+
+    await expect(service.candidates('line-1', 'EXT-123')).rejects.toBeInstanceOf(ConflictException);
+    expect(prisma.paymentTransaction.findMany).not.toHaveBeenCalled();
+  });
+});
