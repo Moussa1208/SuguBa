@@ -51,6 +51,22 @@ export class AuthController {
     return this.authService.googleLogin(body.idToken, { ipAddress: request.ip, userAgent: request.get('user-agent') ?? null });
   }
 
+  @Post('password/forgot')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  requestPasswordReset(@Body(new ZodValidationPipe(passwordResetRequestSchema)) body: { email: string }) {
+    return this.authService.requestPasswordReset(body.email);
+  }
+
+  @Post('password/reset')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  resetPassword(@Body(new ZodValidationPipe(passwordResetSchema)) body: { token: string; password: string }) {
+    return this.authService.resetPassword(body.token, body.password);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: RequestUser) {
