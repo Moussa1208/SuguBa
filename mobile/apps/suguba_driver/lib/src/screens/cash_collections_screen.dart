@@ -1,3 +1,6 @@
+// ignore_for_file: deprecated_member_use
+// Flutter 3.50 deprecates the umbrella material import; the app still uses its
+// Material widgets throughout and will migrate imports in a dedicated pass.
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
@@ -85,9 +88,9 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
       builder: (ctx) => AlertDialog(
         title: const Text('Déclarer les espèces'),
         content: Form(key: key, child: Column(mainAxisSize: MainAxisSize.min, children: [
-          Text('Commande ' + item.orderId.substring(0, 8) + ' · ' + item.shopName),
+          Text('Commande ${item.orderId.substring(0, 8)} · ${item.shopName}'),
           const SizedBox(height: 12),
-          Text('Montant attendu : ' + _money(item.expectedAmount)),
+          Text('Montant attendu : ${_money(item.expectedAmount)}'),
           const SizedBox(height: 12),
           TextFormField(controller: amount, keyboardType: TextInputType.number,
             decoration: const InputDecoration(labelText: 'Montant encaissé (F CFA)', border: OutlineInputBorder()),
@@ -116,7 +119,7 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
     try {
       await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
         method: 'POST',
-        path: '/delivery/orders/' + item.orderId + '/cash-collection/declaration',
+        path: '/delivery/orders/${item.orderId}/cash-collection/declaration',
         data: data,
         parser: (response) => Map<String, dynamic>.from(response as Map),
       );
@@ -150,7 +153,7 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
               Text('Aucune collecte COD ne vous est affectée pour le moment.', textAlign: TextAlign.center),
             ])
           : ListView.separated(padding: const EdgeInsets.all(16), itemCount: _items.length,
-              separatorBuilder: (_, __) => const SizedBox(height: 10),
+              separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
                 final item = _items[index];
                 final canDeclare = item.status == 'PENDING' && item.orderStatus == 'DELIVERED';
@@ -163,7 +166,7 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
                       Flexible(child: Chip(label: Text(_label(item.status), style: TextStyle(color: color, fontSize: 11)),
                         backgroundColor: color.withValues(alpha: .08), visualDensity: VisualDensity.compact)),
                     ]),
-                    Text('Commande ' + item.orderId.substring(0, 8) + ' · ' + item.orderStatus),
+                    Text('Commande ${item.orderId.substring(0, 8)} · ${item.orderStatus}'),
                     const SizedBox(height: 12),
                     Row(children: [
                       Expanded(child: _Amount(label: 'Attendu', value: _money(item.expectedAmount))),
