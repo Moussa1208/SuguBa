@@ -1,4 +1,4 @@
-import { ConflictException } from '@nestjs/common';
+import { BadRequestException, ConflictException } from '@nestjs/common';
 import { PaymentProvider, PaymentTransactionStatus, ReconciliationLineStatus } from '@prisma/client';
 import { PaymentReconciliationService } from '../src/payment-reconciliation/payment-reconciliation.service';
 
@@ -232,6 +232,13 @@ describe('Payment reconciliation candidate search', () => {
     expect(query.provider).toBe(PaymentProvider.ORANGE_MONEY);
     expect(query.amount).toBe(15000);
     expect(query.status).toBe(PaymentTransactionStatus.PAID);
+  });
+
+  it('requires at least three characters for candidate search', async () => {
+    const { prisma, service } = setup();
+
+    await expect(service.candidates('line-1', 'AB')).rejects.toBeInstanceOf(BadRequestException);
+    expect(prisma.paymentTransaction.findMany).not.toHaveBeenCalled();
   });
 
   it('refuses candidate search for a line already reconciled', async () => {
