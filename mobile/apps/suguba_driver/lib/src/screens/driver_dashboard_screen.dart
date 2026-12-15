@@ -5,6 +5,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../providers.dart';
+import 'cash_collections_screen.dart';
 
 const _types = <String, String>{
   'IDENTITY_CARD': 'Pièce d’identité', 'DRIVING_LICENSE': 'Permis de conduire',
@@ -43,7 +44,16 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> {
     final session = ref.watch(driverAuthProvider).valueOrNull;
     final documents = ref.watch(driverDocumentsProvider);
     return Scaffold(appBar: AppBar(title: const Text('Mes justificatifs'),
-      actions: [IconButton(tooltip: 'Déconnexion', onPressed: () => ref.read(driverAuthProvider.notifier).logout(), icon: const Icon(Icons.logout))]),
+      actions: [
+        IconButton(
+          tooltip: 'Mes collectes COD',
+          onPressed: () => Navigator.of(context).push(
+            MaterialPageRoute<void>(builder: (_) => const CashCollectionsScreen()),
+          ),
+          icon: const Icon(Icons.payments_outlined),
+        ),
+        IconButton(tooltip: 'Déconnexion', onPressed: () => ref.read(driverAuthProvider.notifier).logout(), icon: const Icon(Icons.logout)),
+      ]),
       body: RefreshIndicator(onRefresh: () async => ref.invalidate(driverDocumentsProvider),
         child: ListView(padding: const EdgeInsets.all(16), children: [
           Card(child: ListTile(leading: const CircleAvatar(child: Icon(Icons.person_outline)),
