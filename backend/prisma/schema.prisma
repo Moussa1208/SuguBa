@@ -73,6 +73,7 @@ model User {
   adminSessions AdminSession[]
   passwordResetTokens PasswordResetToken[]
   adminMfa AdminMfa?
+  adminSecurityAudits AdminSecurityAudit[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
   createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
@@ -1583,6 +1584,20 @@ model PasswordResetToken {
   @@index([userId, createdAt])
   @@index([expiresAt, usedAt])
   @@map("password_reset_tokens")
+}
+
+model AdminSecurityAudit {
+  id        String   @id @default(uuid())
+  userId    String
+  action    String
+  ipAddress String?
+  userAgent String?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+  @@map("admin_security_audits")
 }
 
 model AdminMfa {
