@@ -584,3 +584,26 @@
     white-space: normal;
   }
 }
+
+
+/* Commission table: isolate columns and keep long labels from colliding. */
+.finance-module .finance-section .table-wrap { overflow-x:auto; overflow-y:hidden; }
+.finance-module .finance-section .data-table { min-width:1080px; table-layout:auto; }
+.finance-module .finance-section .data-table th,
+.finance-module .finance-section .data-table td {
+  line-height:1.5;
+  padding:12px 14px;
+  vertical-align:middle;
+  white-space:normal;
+  overflow-wrap:anywhere;
+}
+.finance-module .finance-section .data-table th { min-width:105px; }
+.finance-module .finance-section .data-table td:nth-child(2) { min-width:110px; }
+.finance-module .finance-section .data-table td:nth-child(3),
+.finance-module .finance-section .data-table td:nth-child(n+4) {
+  white-space:nowrap;
+  font-variant-numeric:tabular-nums;
+}
+@media(max-width:760px) {
+  .finance-module .finance-section .data-table { min-width:1020px; }
+}
