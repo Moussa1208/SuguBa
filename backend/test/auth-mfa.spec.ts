@@ -86,6 +86,7 @@ describe('AuthService administrator MFA', () => {
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
         adminSession: { create: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+        adminSecurityAudit: { create: jest.fn().mockResolvedValue({}) },
       } as unknown as PrismaService,
       {} as GoogleIdentityService,
     );
