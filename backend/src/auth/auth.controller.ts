@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Post, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Post, Req, UseGuards } from '@nestjs/common';
+import { Request } from 'express';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
@@ -16,8 +17,8 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
-  async login(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput) {
-    return this.authService.login(body);
+  async login(@Body(new ZodValidationPipe(loginSchema)) body: LoginInput, @Req() request: Request) {
+    return this.authService.login(body, { ipAddress: request.ip, userAgent: request.get('user-agent') ?? null });
   }
 
   @Post('register')
@@ -46,8 +47,8 @@ export class AuthController {
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
   @Throttle({ default: { ttl: 60_000, limit: 10 } })
-  google(@Body(new ZodValidationPipe(googleLoginSchema)) body: { idToken: string }) {
-    return this.authService.googleLogin(body.idToken);
+  google(@Body(new ZodValidationPipe(googleLoginSchema)) body: { idToken: string }, @Req() request: Request) {
+    return this.authService.googleLogin(body.idToken, { ipAddress: request.ip, userAgent: request.get('user-agent') ?? null });
   }
 
   @Get('me')
