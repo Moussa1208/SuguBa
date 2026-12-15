@@ -71,7 +71,7 @@ model User {
   permissionChangesMade AdminPermissionAudit[] @relation("AdminPermissionAuditActor")
   permissionChangesReceived AdminPermissionAudit[] @relation("AdminPermissionAuditTarget")
   adminSessions AdminSession[]
-  passwordResetTokens PasswordResetToken[];
+  passwordResetTokens PasswordResetToken[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
   createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
