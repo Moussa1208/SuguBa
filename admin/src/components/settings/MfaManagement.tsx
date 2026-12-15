@@ -3,7 +3,7 @@ import { apiRequest, jsonOptions } from '../../services/api';
 
 type MfaStatus = { enabled: boolean; mandatory: boolean; remainingRecoveryCodes: number };
 
-export default function MfaManagement({ user, onLogout }: { user: { role: string }; onLogout: () => void }) {
+export default function MfaManagement({ onLogout }: { onLogout: () => void }) {
   const [status, setStatus] = useState<MfaStatus | null>(null);
   const [password, setPassword] = useState('');
   const [code, setCode] = useState('');
