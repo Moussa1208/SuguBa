@@ -72,16 +72,16 @@ export class ManualPaymentsController {
 
   @Get('/admin/:id')
   adminDetail(@Param('id',ParseUUIDPipe) id:string,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.getAdmin(id);
+    this.assertFinance(user, PERMISSIONS.finance.payments_view);return this.service.getAdmin(id);
   }
 
   @Post('/admin/:id/approve')
   approve(@Param('id',ParseUUIDPipe) id:string,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.approve(id,user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_manage);return this.service.approve(id,user);
   }
 
   @Post('/admin/:id/reject')
   reject(@Param('id',ParseUUIDPipe) id:string,@Body() body:RejectManualPaymentDto,@CurrentUser() user:RequestUser){
-    this.assertAdmin(user);return this.service.reject(id,body.reason,user);
+    this.assertFinance(user, PERMISSIONS.finance.payments_manage);return this.service.reject(id,body.reason,user);
   }
 }
