@@ -81,7 +81,7 @@ describe('AuthService administrator MFA', () => {
         },
         adminMfa: {
           findUnique: jest.fn().mockResolvedValue({
-            id: 'mfa-1', enabledAt: new Date(), secretEncrypted: (serviceSecret) => serviceSecret,
+            id: 'mfa-1', enabledAt: new Date(), secretEncrypted: 'encrypted-placeholder',
           }),
           updateMany: jest.fn().mockResolvedValue({ count: 1 }),
         },
