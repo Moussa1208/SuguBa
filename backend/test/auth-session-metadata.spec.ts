@@ -73,6 +73,7 @@ describe('AuthService admin session metadata', () => {
         }),
       },
       adminSession: { create: adminSessionCreate },
+      adminMfa: { findUnique: jest.fn().mockResolvedValue(null) },
     } as unknown as PrismaService;
     const jwt = { sign: jest.fn().mockReturnValue('signed-token') } as unknown as JwtService;
     const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
