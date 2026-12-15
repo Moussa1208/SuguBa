@@ -12,7 +12,7 @@ describe('Payment reconciliation import', () => {
     const prisma: any = {
       paymentReconciliationBatch: {
         findUnique: jest.fn().mockResolvedValue(null),
-        create: jest.fn(({ data }) => Promise.resolve(data)),
+        create: jest.fn(({ data }) => Promise.resolve({ ...data, lines: data.lines.create })),
       },
       paymentReconciliationLine: {
         findFirst: jest.fn().mockResolvedValue(null),
