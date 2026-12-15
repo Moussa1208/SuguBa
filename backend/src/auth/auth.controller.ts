@@ -116,8 +116,12 @@ export class AuthController {
   disableMfa(
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(mfaDisableSchema)) body: { password: string; code: string },
+    @Req() request: Request,
   ) {
-    return this.authService.disableMfa(user, body.password, body.code);
+    return this.authService.disableMfa(user, body.password, body.code, {
+      ipAddress: request.ip,
+      userAgent: request.get('user-agent') ?? null,
+    });
   }
 
   @Get('me')
