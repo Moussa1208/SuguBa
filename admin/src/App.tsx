@@ -289,6 +289,55 @@ function App() {
     }
   };
 
+  const submitForgotPassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setLoading(true);
+    setError('');
+    setAuthNotice('');
+    try {
+      const result = await apiRequest<{ message: string }>(
+        '/auth/password/forgot',
+        jsonOptions('POST', { email: recoveryEmail.trim() }),
+      );
+      setAuthNotice(result.message);
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const submitResetPassword = async (event: FormEvent) => {
+    event.preventDefault();
+    setError('');
+    setAuthNotice('');
+    if (!resetToken) {
+      setError('Le lien de réinitialisation est incomplet. Demandez un nouveau lien.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('Les deux mots de passe ne correspondent pas.');
+      return;
+    }
+    setLoading(true);
+    try {
+      const result = await apiRequest<{ message: string }>(
+        '/auth/password/reset',
+        jsonOptions('POST', { token: resetToken, password: newPassword }),
+      );
+      setAuthNotice(result.message);
+      setAuthMode('login');
+      setLogin((current) => ({ ...current, password: '' }));
+      setNewPassword('');
+      setConfirmNewPassword('');
+      window.history.replaceState({}, document.title, window.location.pathname);
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   const refresh = async (message: string) => {
     setModal(null);
     setNotice(message);
