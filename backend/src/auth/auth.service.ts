@@ -387,7 +387,7 @@ export class AuthService {
   }
 
   private verifyTotp(secret: string, code: string): boolean {
-    if (!/^\\d{6}$/.test(code)) return false;
+    if (!/^\d{6}$/.test(code)) return false;
     const key = this.decodeBase32(secret);
     const counter = Math.floor(Date.now() / 30_000);
     for (let offset = -1; offset <= 1; offset += 1) {
