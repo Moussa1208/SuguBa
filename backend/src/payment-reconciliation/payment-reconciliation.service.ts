@@ -86,12 +86,28 @@ export class PaymentReconciliationService {
     prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});
     continue;
    }
-   let payment:{id:string;amount:Prisma.Decimal;currency:string;status:PaymentTransactionStatus}|null=null;
-   if(row.externalTransactionId)payment=await this.prisma.paymentTransaction.findFirst({where:{provider,externalTransactionId:row.externalTransactionId},select:{id:true,amount:true,currency:true,status:true}});
-   if(!payment&&row.providerReference){
-    const candidates=await this.prisma.paymentTransaction.findMany({where:{provider,providerReference:row.providerReference},take:2,select:{id:true,amount:true,currency:true,status:true}});
-    if(candidates.length===1)payment=candidates[0];
+   const byId=row.externalTransactionId
+    ? await this.prisma.paymentTransaction.findMany({
+      where:{provider,externalTransactionId:row.externalTransactionId},
+      take:2,select:{id:true,amount:true,currency:true,status:true}
+     })
+    : [];
+   const byReference=row.providerReference
+    ? await this.prisma.paymentTransaction.findMany({
+      where:{provider,providerReference:row.providerReference},
+      take:2,select:{id:true,amount:true,currency:true,status:true}
+     })
+    : [];
+   const idPayment=byId.length===1?byId[0]:null;
+   const referencePayment=byReference.length===1?byReference[0]:null;
+   const hasBothIdentifiers=Boolean(row.externalTransactionId&&row.providerReference);
+   const ambiguous=byId.length>1||byReference.length>1||
+    (hasBothIdentifiers&&(!idPayment||!referencePayment||idPayment.id!==referencePayment.id));
+   if(ambiguous){
+    prepared.push({...row,status:ReconciliationLineStatus.AMOUNT_MISMATCH,paymentTransactionId:null,difference:null});
+    continue;
    }
+   const payment=idPayment??referencePayment;
    if(!payment){prepared.push({...row,status:ReconciliationLineStatus.MISSING_INTERNAL,paymentTransactionId:null,difference:null});continue;}
    const delta=Number((row.amount-Number(payment.amount)).toFixed(2));
    const ok=Math.abs(delta)<0.005&&payment.currency===row.currency&&payment.status===PaymentTransactionStatus.PAID;
