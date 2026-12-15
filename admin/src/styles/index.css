@@ -1731,3 +1731,13 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .cash-collections-module .data-table td small { display:block; color:var(--text-secondary,#64748b); margin-top:.2rem; }
 @media(max-width:900px) { .cash-collection-filters,.cash-detail-metrics { grid-template-columns:repeat(2,minmax(0,1fr)); } }
 @media(max-width:640px) { .cash-collection-filters,.cash-detail-metrics,.cash-action-grid { grid-template-columns:1fr; } .cash-collection-detail { padding:.85rem; } }
+
+
+/* Payment reconciliation: compact, readable manual exception review. */
+.suguba-reconciliation-resolution,.suguba-reconciliation-audit{margin-top:1rem;padding:1rem;border:1px solid var(--border-color,#e5e7eb);border-radius:12px;background:var(--surface-secondary,#fafafa);min-width:0}
+.suguba-reconciliation-resolution label{display:flex;flex-direction:column;gap:.4rem;margin-top:.8rem;font-size:.875rem;font-weight:600}
+.suguba-reconciliation-resolution input,.suguba-reconciliation-resolution textarea{width:100%;max-width:100%;min-width:0;box-sizing:border-box;padding:.7rem .8rem;border:1px solid var(--border-color,#d1d5db);border-radius:8px;background:var(--surface,#fff);color:inherit;font:inherit}
+.suguba-reconciliation-actions{display:flex;flex-wrap:wrap;align-items:center;gap:.6rem;margin-top:.9rem}
+.suguba-reconciliation-audit p{overflow-wrap:anywhere;line-height:1.5;padding:.65rem 0;border-bottom:1px solid var(--border-color,#e5e7eb)}
+.suguba-reconciliation-audit p:last-child{border-bottom:0}
+@media(max-width:640px){.suguba-reconciliation-resolution,.suguba-reconciliation-audit{padding:.75rem}.suguba-reconciliation-actions>*{flex:1 1 100%}}
