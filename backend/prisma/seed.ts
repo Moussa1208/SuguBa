@@ -30,7 +30,7 @@ async function main() {
   }
   let actualDatabase: string;
   try {
-    actualDatabase = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\\//, ''));
+    actualDatabase = decodeURIComponent(new URL(databaseUrl).pathname.slice(1));
   } catch {
     throw new Error('DATABASE_URL est invalide.');
   }
