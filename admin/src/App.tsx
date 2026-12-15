@@ -181,21 +181,21 @@ function App() {
         setSelectedShopId((current) => current || shopResult.value.items[0]?.id || '');
       } else {
         setShops([]);
-        failures.push(`Boutiques : ${shopResult.reason instanceof Error ? shopResult.reason.message : 'chargement impossible'}`);
+        failures.push(`Boutiques : ${shopResult.status === 'rejected' && shopResult.reason instanceof Error ? shopResult.reason.message : 'chargement impossible'}`);
       }
 
       if (!canViewProducts) setProducts([]);
       else if (productResult.status === 'fulfilled' && productResult.value) setProducts(productResult.value.items);
       else {
         setProducts([]);
-        failures.push(`Produits : ${productResult.reason instanceof Error ? productResult.reason.message : 'chargement impossible'}`);
+        failures.push(`Produits : ${productResult.status === 'rejected' && productResult.reason instanceof Error ? productResult.reason.message : 'chargement impossible'}`);
       }
 
       if (!canViewOrders) setOrders([]);
       else if (orderResult.status === 'fulfilled' && orderResult.value) setOrders(orderResult.value.items);
       else {
         setOrders([]);
-        failures.push(`Commandes : ${orderResult.reason instanceof Error ? orderResult.reason.message : 'chargement impossible'}`);
+        failures.push(`Commandes : ${orderResult.status === 'rejected' && orderResult.reason instanceof Error ? orderResult.reason.message : 'chargement impossible'}`);
       }
 
       if (categoryResult.status === 'fulfilled') setCategories(categoryResult.value);
