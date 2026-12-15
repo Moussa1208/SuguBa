@@ -278,6 +278,11 @@ export class AuthService {
       select: { id: true, email: true, status: true },
     });
     if (!user || !user.email || user.status !== UserStatus.ACTIVE) return { message };
+    const recentToken = await this.prisma.passwordResetToken.findFirst({
+      where: { userId: user.id, createdAt: { gt: new Date(Date.now() - 60_000) } },
+      select: { id: true },
+    });
+    if (recentToken) return { message };
 
     const apiKey = process.env.RESEND_API_KEY;
     const from = process.env.RESEND_FROM_EMAIL;
