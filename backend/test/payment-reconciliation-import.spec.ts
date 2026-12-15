@@ -8,6 +8,8 @@ describe('Payment reconciliation import', () => {
       amount: 15000,
       currency: 'XOF',
       status: PaymentTransactionStatus.PAID,
+      externalTransactionId: 'EXT-1',
+      providerReference: 'REF-1',
     };
     const prisma: any = {
       paymentReconciliationBatch: {
@@ -18,14 +20,16 @@ describe('Payment reconciliation import', () => {
         findFirst: jest.fn().mockResolvedValue(null),
       },
       paymentTransaction: {
-        findMany: jest.fn().mockResolvedValue([payment]),
+        findMany: jest.fn(({ where }) => Promise.resolve(
+          where.externalTransactionId === payment.externalTransactionId || where.providerReference === payment.providerReference ? [payment] : [],
+        )),
       },
     };
     const service = new PaymentReconciliationService(prisma);
     const csv = [
       'transactionId,reference,date,amount,currency,status',
       'EXT-1,REF-1,15/12/2026,15000,XOF,SUCCESS',
-      'EXT-2,REF-2,15/12/2026,15000,XOF,SUCCESS',
+      'EXT-1,REF-2,15/12/2026,15000,XOF,SUCCESS',
     ].join('\n');
     const buffer = Buffer.from(csv);
 
