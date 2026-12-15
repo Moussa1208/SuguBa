@@ -224,8 +224,9 @@ export class WalletsService {
         });
         if (changed.count !== 1) throw new ConflictException('Le reversement a déjà été traité.');
         const updated = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
+        if (!updated) throw new NotFoundException('Reversement introuvable après traitement.');
         await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_SUCCEEDED', reason: normalizedReason } });
-        return updated!;
+        return updated;
       }
 
       const wallet = await tx.merchantWallet.findUniqueOrThrow({ where: { id: payout.walletId } });
