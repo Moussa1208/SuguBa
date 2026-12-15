@@ -50,7 +50,12 @@ async function main() {
     update: {
       passwordHash,
       username: 'admin',
-      ...(existingAdmin?.isMock && !existingAdmin.phone ? { phone: adminPhone } : {}),
+      name: 'Admin SuguBa',
+      role: Role.ADMIN,
+      isSuperAdmin: true,
+      status: UserStatus.ACTIVE,
+      isMock: true,
+      ...(existingAdmin && !existingAdmin.phone ? { phone: adminPhone } : {}),
     },
     create: {
       phone: adminPhone,
