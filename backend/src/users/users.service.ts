@@ -247,7 +247,6 @@ export class UsersService {
 
   async setRolePermissions(role: Role, permissions: string[], actor: RequestUser) {
     if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
-    if (role === Role.ADMIN) throw new ForbiddenException('Les permissions du rôle ADMIN sont protégées.');
     if (new Set(permissions).size !== permissions.length) throw new BadRequestException('Permissions en double.');
     return this.prisma.$transaction(async (tx) => {
       const catalog = await tx.accessPermission.findMany({ select: { code: true } });
