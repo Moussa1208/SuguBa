@@ -488,7 +488,7 @@ function App() {
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('claims.view_claim') ? [{ id: 'claims' as const, label: 'Réclamations', icon: '◎' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'drivers' as const, label: 'Livreurs', icon: '➤' }] : []),
-    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.some((permission) => permission.startsWith('finance.')) ? [{ id: 'finance' as const, label: 'Finances', icon: '▥' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') ? [{ id: 'payments' as const, label: 'Transactions', icon: '◈' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'cash-collections' as const, label: 'Encaissements COD', icon: '▣' }] : []),
 
