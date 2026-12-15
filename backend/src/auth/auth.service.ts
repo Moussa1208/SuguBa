@@ -289,7 +289,7 @@ export class AuthService {
         data: { userId: user.id, action: 'MFA_ENABLED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
       });
     });
-    const signedIn = await this.issueSession(user, sessionMetadata);
+    const signedIn = await this.issueSession(user, sessionMetadata, true);
     return { ...signedIn, recoveryCodes };
   }
 
@@ -321,7 +321,7 @@ export class AuthService {
     await this.prisma.adminSecurityAudit.create({
       data: { userId: user.id, action: usedRecoveryCode ? 'MFA_RECOVERY_CODE_USED' : 'MFA_LOGIN_VERIFIED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
     });
-    return this.issueSession(user, sessionMetadata);
+    return this.issueSession(user, sessionMetadata, true);
   }
 
   async getMfaStatus(requestUser: RequestUser) {
@@ -439,6 +439,7 @@ export class AuthService {
   private async issueSession(
     user: Pick<User, 'id' | 'phone' | 'username' | 'name' | 'role' | 'status'>,
     sessionMetadata?: { ipAddress?: string; userAgent?: string | null },
+    mfaVerified = false,
   ) {
     const access = await this.prisma.user.findUniqueOrThrow({
       where: { id: user.id },
@@ -458,6 +459,7 @@ export class AuthService {
           data: {
             userId: user.id,
             expiresAt: this.adminSessionExpiry(),
+            mfaVerifiedAt: mfaVerified ? new Date() : null,
             ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null,
             userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null,
           },
