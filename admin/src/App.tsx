@@ -177,8 +177,9 @@ function App() {
         setShops([]);
         setSelectedShopId('');
       } else if (shopResult.status === 'fulfilled' && shopResult.value) {
-        setShops(shopResult.value.items);
-        setSelectedShopId((current) => current || shopResult.value.items[0]?.id || '');
+        const availableShops = shopResult.value.items;
+        setShops(availableShops);
+        setSelectedShopId((current) => current || availableShops[0]?.id || '');
       } else {
         setShops([]);
         failures.push(`Boutiques : ${shopResult.status === 'rejected' && shopResult.reason instanceof Error ? shopResult.reason.message : 'chargement impossible'}`);
