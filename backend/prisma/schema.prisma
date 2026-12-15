@@ -68,6 +68,8 @@ model User {
   lockedFinanceClosings FinancePeriod[] @relation("FinancePeriodLocker")
   financePeriodAudits FinancePeriodAudit[]
   updatedNotificationSettings PlatformNotificationSettings[]
+  permissionChangesMade AdminPermissionAudit[] @relation("AdminPermissionAuditActor")
+  permissionChangesReceived AdminPermissionAudit[] @relation("AdminPermissionAuditTarget")
   adminSessions AdminSession[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
@@ -114,6 +116,21 @@ model DriverAudit {
   @@index([driverId, createdAt])
   @@index([actorId, createdAt])
   @@map("driver_audits")
+}
+
+model AdminPermissionAudit {
+  id             String   @id @default(uuid())
+  actorId        String
+  targetUserId   String
+  beforePermissions Json
+  afterPermissions  Json
+  createdAt      DateTime @default(now())
+  actor          User     @relation("AdminPermissionAuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+  targetUser     User     @relation("AdminPermissionAuditTarget", fields: [targetUserId], references: [id], onDelete: Restrict)
+
+  @@index([actorId, createdAt])
+  @@index([targetUserId, createdAt])
+  @@map("admin_permission_audits")
 }
 
 model AccessRole {
