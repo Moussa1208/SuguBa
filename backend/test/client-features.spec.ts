@@ -53,7 +53,8 @@ describe('client features', () => {
       {} as GoogleIdentityService,
     );
     const input = loginSchema.parse({ email: '  Admin@Example.com ', password: 'password123' });
-    expect((await service.login(input)).user.id).toBe('admin');
+    const loginResult = await service.login(input);
+    expect('user' in loginResult ? loginResult.user.id : null).toBe('admin');
     expect(findFirst.mock.calls[0][0].where.AND).toEqual([
       { email: { equals: 'admin@example.com', mode: 'insensitive' } },
     ]);
