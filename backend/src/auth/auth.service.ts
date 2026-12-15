@@ -279,10 +279,16 @@ export class AuthService {
 
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(5).toString('hex').toUpperCase());
     await this.prisma.$transaction(async (tx) => {
-      await tx.adminMfa.update({
-        where: { userId: user.id },
+      const claimed = await tx.adminMfa.updateMany({
+        where: {
+          id: mfa.id,
+          enabledAt: null,
+          pendingSecretEncrypted: mfa.pendingSecretEncrypted,
+          pendingExpiresAt: { gt: new Date() },
+        },
         data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: new Date(), lastUsedStep: BigInt(setupStep) },
       });
+      if (claimed.count !== 1) throw new UnauthorizedException('La configuration MFA a déjà été utilisée ou a expiré.');
       await tx.adminMfaRecoveryCode.deleteMany({ where: { mfaId: mfa.id } });
       await tx.adminMfaRecoveryCode.createMany({
         data: recoveryCodes.map((recoveryCode) => ({ mfaId: mfa.id, codeHash: this.hashMfaCode(recoveryCode) })),
