@@ -1,9 +1,10 @@
-export default function UserActionsMenu({ onView, onEdit, onDisable, canEdit = true }: {
-  onView: () => void; onEdit: () => void; onDisable: () => void; canEdit?: boolean;
+export default function UserActionsMenu({ onView, onEdit, onDisable, onManagePermissions, canEdit = true, canManagePermissions = false }: {
+  onView: () => void; onEdit: () => void; onDisable: () => void; onManagePermissions?: () => void; canEdit?: boolean; canManagePermissions?: boolean;
 }) {
   return <div className="row-actions">
     <button type="button" className="table-action" onClick={onView}>Détails</button>
     {canEdit && <button type="button" className="table-action" onClick={onEdit}>Modifier</button>}
+    {canManagePermissions && onManagePermissions && <button type="button" className="table-action" onClick={onManagePermissions}>Gérer les permissions</button>}
     <button type="button" className="table-action danger" onClick={onDisable}>Désactiver</button>
   </div>;
 }
