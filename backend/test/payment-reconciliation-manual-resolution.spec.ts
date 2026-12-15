@@ -29,8 +29,7 @@ describe('Payment reconciliation manual resolution', () => {
       paymentReconciliationLine: {
         findUnique: jest.fn().mockResolvedValue(line),
         findFirst: jest.fn().mockResolvedValue(null),
-        update: jest.fn().mockResolvedValue({ ...line, status: ReconciliationLineStatus.MATCHED }),
-        groupBy: jest.fn().mockResolvedValue([{ status: ReconciliationLineStatus.MATCHED, _count: { _all: 1 } }]),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
       },
       paymentTransaction: { findUnique: jest.fn().mockResolvedValue(payment) },
       paymentReconciliationBatch: { update: jest.fn().mockResolvedValue({}) },
@@ -52,9 +51,13 @@ describe('Payment reconciliation manual resolution', () => {
 
     await expect(service.resolveLine('line-1', match(), actor)).resolves.toEqual({ id: 'decision-1' });
 
-    expect(tx.paymentReconciliationLine.update).toHaveBeenCalledWith({
-      where: { id: 'line-1' },
+    expect(tx.paymentReconciliationLine.updateMany).toHaveBeenCalledWith({
+      where: { id: 'line-1', status: { not: ReconciliationLineStatus.MATCHED } },
       data: { status: ReconciliationLineStatus.MATCHED, paymentTransactionId: 'payment-1', difference: null },
+    });
+    expect(tx.paymentReconciliationBatch.update).toHaveBeenCalledWith({
+      where: { id: 'batch-1' },
+      data: { matchedRows: { increment: 1 }, exceptionRows: { decrement: 1 } },
     });
     expect(tx.paymentReconciliationDecision.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
@@ -67,6 +70,20 @@ describe('Payment reconciliation manual resolution', () => {
       }),
       include: { actor: { select: { id: true, name: true } } },
     });
+  });
+
+  it('rejects a concurrent attempt to claim a line already matched by another administrator', async () => {
+    const { tx, service } = setup({
+      paymentReconciliationLine: {
+        findUnique: jest.fn().mockResolvedValue(line),
+        findFirst: jest.fn().mockResolvedValue(null),
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+      },
+    });
+
+    await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.paymentReconciliationBatch.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationDecision.create).not.toHaveBeenCalled();
   });
 
   it('converts a database uniqueness conflict into a reconciliation conflict', async () => {
@@ -89,7 +106,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(wrongAmount) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
     expect(tx.paymentReconciliationDecision.create).not.toHaveBeenCalled();
   });
 
@@ -123,8 +140,7 @@ describe('Payment reconciliation manual resolution', () => {
       paymentReconciliationLine: {
         findUnique: jest.fn().mockResolvedValue(reconciledLine),
         findFirst: jest.fn(),
-        update: jest.fn(),
-        groupBy: jest.fn(),
+        updateMany: jest.fn(),
       },
     });
 
@@ -138,8 +154,7 @@ describe('Payment reconciliation manual resolution', () => {
       paymentReconciliationLine: {
         findUnique: jest.fn().mockResolvedValue(line),
         findFirst: jest.fn().mockResolvedValue({ id: 'other-line' }),
-        update: jest.fn(),
-        groupBy: jest.fn(),
+        updateMany: jest.fn(),
       },
     });
 
