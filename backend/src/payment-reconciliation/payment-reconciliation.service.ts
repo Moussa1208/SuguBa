@@ -165,10 +165,15 @@ export class PaymentReconciliationService {
     const linked=await tx.paymentReconciliationLine.findFirst({where:{paymentTransactionId:payment.id,id:{not:line.id}},select:{id:true}});
     if(linked)throw new ConflictException('Cette transaction est déjà liée à une autre ligne de rapprochement.');
     paymentTransactionId=payment.id;
-    await tx.paymentReconciliationLine.update({where:{id:line.id},data:{status:ReconciliationLineStatus.MATCHED,paymentTransactionId,difference:null}});
-    const counts=await tx.paymentReconciliationLine.groupBy({by:['status'],where:{batchId:line.batchId},_count:{_all:true}});
-    const matchedRows=counts.find(x=>x.status===ReconciliationLineStatus.MATCHED)?._count._all??0;
-    await tx.paymentReconciliationBatch.update({where:{id:line.batchId},data:{matchedRows,exceptionRows:line.batch.totalRows-matchedRows}});
+    const claimed=await tx.paymentReconciliationLine.updateMany({
+     where:{id:line.id,status:{not:ReconciliationLineStatus.MATCHED}},
+     data:{status:ReconciliationLineStatus.MATCHED,paymentTransactionId,difference:null}
+    });
+    if(claimed.count!==1)throw new ConflictException('Cette ligne vient d’être rapprochée par un autre administrateur.');
+    await tx.paymentReconciliationBatch.update({
+     where:{id:line.batchId},
+     data:{matchedRows:{increment:1},exceptionRows:{decrement:1}}
+    });
    }
    return tx.paymentReconciliationDecision.create({data:{lineId:line.id,actorId:actor.id,decision:input.decision,reason,previousStatus:line.status,paymentTransactionId},include:{actor:{select:{id:true,name:true}}}});
    });
