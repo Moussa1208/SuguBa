@@ -28,7 +28,7 @@ function parseAmount(value:string):number {
  const amount=Number(s);if(!Number.isFinite(amount)||amount<0||!Number.isSafeInteger(Math.round(amount*100)))throw new BadRequestException(`Montant invalide dans le relevé : ${value}`);
  return Math.round(amount*100)/100;
 }
-const settled=(s:string)=>['SUCCESS','SUCCESSFUL','COMPLETED','PAID','SUCCES','REUSSI','REUSSIE','VALIDE','VALIDEE','EFFECTUE','EFFECTUEE','CONFIRMED'].includes(normalize(s));
+const settled=(s:string)=>['success','successful','completed','paid','succes','reussi','reussie','valide','validee','effectue','effectuee','confirmed'].includes(normalize(s));
 @Injectable()
 export class PaymentReconciliationService {
  constructor(private readonly prisma:PrismaService){}
