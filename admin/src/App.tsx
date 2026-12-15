@@ -337,7 +337,7 @@ function App() {
     } catch (reason) {
       showError(reason);
     } finally {
-      setLoading(false);
+      setAuthSubmitting(false);
     }
   };
 
