@@ -588,12 +588,18 @@ async function main() {
   // One-time normalization of the legacy demo states. Never roll a progressed
   // order back on subsequent seed runs.
   const existingCodPayment = await prisma.paymentTransaction.count({ where: { orderId: order1.id } });
-  if (!order1.paidAt && existingCodPayment === 0 && order1.status === OrderStatus.PENDING) {
-    await prisma.order.update({ where: { id: order1.id }, data: { status: OrderStatus.CONFIRMED, driverId: driver1.id } });
+  if (!order1.paidAt && existingCodPayment === 0 && [OrderStatus.PENDING, OrderStatus.CONFIRMED].includes(order1.status)) {
+    await prisma.order.update({
+      where: { id: order1.id },
+      data: { status: OrderStatus.CONFIRMED, driverId: driver1.id, paymentReference: null },
+    });
   }
   const existingMobilePayment = await prisma.paymentTransaction.count({ where: { orderId: order2.id } });
-  if (!order2.paidAt && existingMobilePayment === 0 && order2.status === OrderStatus.CONFIRMED) {
-    await prisma.order.update({ where: { id: order2.id }, data: { status: OrderStatus.PENDING, driverId: null } });
+  if (!order2.paidAt && existingMobilePayment === 0) {
+    await prisma.order.updateMany({
+      where: { id: order2.id, paidAt: null },
+      data: { status: OrderStatus.PENDING, driverId: null, paymentReference: null },
+    });
   }
 
   // Keep the COD collection at its legitimate initial state. Verification and
