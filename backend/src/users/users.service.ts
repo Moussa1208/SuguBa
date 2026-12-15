@@ -319,12 +319,20 @@ export class UsersService {
       if ([...unavailablePermissions].some((code) => selected.has(code) !== current.has(code))) {
         throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
       }
+      const beforePermissions = [...current].sort();
+      const afterPermissions = [...selected].sort();
       const overrides = catalog
         .filter((entry) => selected.has(entry.code) !== base.has(entry.code))
         .map((entry) => ({ userId: id, permissionCode: entry.code, allowed: selected.has(entry.code) }));
       await tx.userPermission.deleteMany({ where: { userId: id } });
       if (overrides.length) await tx.userPermission.createMany({ data: overrides });
-      return { permissions: [...selected] };
+      await tx.adminPermissionAudit.create({ data: {
+        actorId: actor.id,
+        targetUserId: id,
+        beforePermissions,
+        afterPermissions,
+      } });
+      return { permissions: afterPermissions };
     });
   }
 
@@ -345,13 +353,14 @@ export class UsersService {
   async adminAuditLogs(actor: RequestUser) {
     if (!actor.isSuperAdmin) throw new ForbiddenException('Réservé au superadmin.');
     const take = 100;
-    const [orders, claims, expenses, periods, paymentInstructions, payouts] = await Promise.all([
+    const [orders, claims, expenses, periods, paymentInstructions, payouts, permissionChanges] = await Promise.all([
       this.prisma.orderAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, order:{select:{id:true}} } }),
       this.prisma.claimAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, claim:{select:{id:true,subject:true}} } }),
       this.prisma.expenseAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, note:true, fromStatus:true, toStatus:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, expense:{select:{id:true,title:true}} } }),
       this.prisma.financePeriodAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, period:{select:{id:true,periodKey:true}} } }),
       this.prisma.paymentInstructionAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, reason:true, createdAt:true, actor:{select:{id:true,name:true,role:true}} } }),
       this.prisma.merchantPayoutAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, action:true, reason:true, details:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, payout:{select:{id:true,status:true}} } }),
+      this.prisma.adminPermissionAudit.findMany({ take, orderBy: { createdAt: 'desc' }, select: { id:true, beforePermissions:true, afterPermissions:true, createdAt:true, actor:{select:{id:true,name:true,role:true}}, targetUser:{select:{id:true,name:true,role:true}} } }),
     ]);
     const items = [
       ...orders.map((event) => ({ id: `order:${event.id}`, source:'ORDER', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.order.id, details:{ reason:event.reason, fromStatus:event.fromStatus, toStatus:event.toStatus } })),
@@ -360,6 +369,7 @@ export class UsersService {
       ...periods.map((event) => ({ id: `finance-period:${event.id}`, source:'FINANCE_PERIOD', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.period.periodKey, details:event.details })),
       ...paymentInstructions.map((event) => ({ id: `payment-instructions:${event.id}`, source:'PAYMENT_SETTINGS', action:'PAYMENT_INSTRUCTIONS_UPDATED', occurredAt:event.createdAt, actor:event.actor, reference:event.id, details:{ reason:event.reason } })),
       ...payouts.map((event) => ({ id: `payout:${event.id}`, source:'PAYOUT', action:event.action, occurredAt:event.createdAt, actor:event.actor, reference:event.payout.id, details:{ reason:event.reason, status:event.payout.status, metadata:event.details } })),
+      ...permissionChanges.map((event) => ({ id: `admin-permissions:${event.id}`, source:'ADMIN_PERMISSIONS', action:'ADMIN_PERMISSIONS_UPDATED', occurredAt:event.createdAt, actor:event.actor, reference:event.targetUser.id, details:{ targetName:event.targetUser.name, targetRole:event.targetUser.role, beforePermissions:event.beforePermissions, afterPermissions:event.afterPermissions } })),
     ].sort((a,b)=>b.occurredAt.getTime()-a.occurredAt.getTime()).slice(0,200);
     return { items, total: items.length };
   }
