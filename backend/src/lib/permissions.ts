@@ -168,7 +168,7 @@ export const SHOP_MEMBER_PERMISSIONS: Record<ShopMemberRole, readonly Permission
 };
 
 export const ROLE_PERMISSIONS: Record<Role, readonly Permission[]> = {
-  [Role.ADMIN]: ALL_PERMISSIONS.filter((permission) => !permission.startsWith('finance.')),
+  [Role.ADMIN]: ALL_PERMISSIONS.filter((permission) => !permission.startsWith('finance.') && permission !== PERMISSIONS.users.manage_permissions),
   [Role.MERCHANT]: [
     PERMISSIONS.shops.view_shop,
     PERMISSIONS.shops.add_shop,
