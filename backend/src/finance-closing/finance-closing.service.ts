@@ -1,5 +1,5 @@
 import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
-import { FinancePeriodStatus, PaymentRefundStatus, PaymentTransactionStatus, MerchantPayoutStatus } from '@prisma/client';
+import { Prisma, FinancePeriodStatus, PaymentRefundStatus, PaymentTransactionStatus, MerchantPayoutStatus } from '@prisma/client';
 import { randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { RequestUser } from '../common/types/request-user.type';
@@ -32,8 +32,8 @@ export class FinanceClosingService {
     return this.detail(period.id);
   }
 
-  async detail(id: string) {
-    const period = await this.prisma.financePeriod.findUnique({
+  async detail(id: string, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+    const period = await db.financePeriod.findUnique({
       where: { id }, include: {
         createdBy: { select: { id: true, name: true } }, approvedBy: { select: { id: true, name: true } },
         lockedBy: { select: { id: true, name: true } },
@@ -44,15 +44,15 @@ export class FinanceClosingService {
     return period;
   }
 
-  async checklist(id: string) {
-    const period = await this.detail(id);
+  async checklist(id: string, db: Prisma.TransactionClient | PrismaService = this.prisma) {
+    const period = await this.detail(id, db);
     const where = { createdAt: { gte: period.startsAt, lt: period.endsAt } };
     const [entries, pendingPayments, pendingRefunds, pendingPayouts, pendingExpenses] = await Promise.all([
-      this.prisma.ledgerEntry.findMany({ where, select: { journalId: true, currency: true, direction: true, amount: true } }),
-      this.prisma.paymentTransaction.count({ where: { createdAt: where.createdAt, status: { in: [PaymentTransactionStatus.PENDING, PaymentTransactionStatus.PROCESSING] } } }),
-      this.prisma.paymentRefund.count({ where: { createdAt: where.createdAt, status: { in: [PaymentRefundStatus.PENDING, PaymentRefundStatus.PROCESSING] } } }),
-      this.prisma.merchantPayout.count({ where: { createdAt: where.createdAt, status: { in: [MerchantPayoutStatus.REQUESTED, MerchantPayoutStatus.PROCESSING] } } }),
-      this.prisma.expense.count({ where: { expenseDate: { gte: period.startsAt, lt: period.endsAt }, status: { in: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] } } }),
+      db.ledgerEntry.findMany({ where, select: { journalId: true, currency: true, direction: true, amount: true } }),
+      db.paymentTransaction.count({ where: { createdAt: where.createdAt, status: { in: [PaymentTransactionStatus.PENDING, PaymentTransactionStatus.PROCESSING] } } }),
+      db.paymentRefund.count({ where: { createdAt: where.createdAt, status: { in: [PaymentRefundStatus.PENDING, PaymentRefundStatus.PROCESSING] } } }),
+      db.merchantPayout.count({ where: { createdAt: where.createdAt, status: { in: [MerchantPayoutStatus.REQUESTED, MerchantPayoutStatus.PROCESSING] } } }),
+      db.expense.count({ where: { expenseDate: { gte: period.startsAt, lt: period.endsAt }, status: { in: ['DRAFT', 'PENDING_APPROVAL', 'APPROVED', 'REJECTED'] } } }),
     ]);
     // Decimal amounts are stored with two fractional digits. Accumulate in integer
     // minor units so floating-point rounding cannot hide or invent a journal imbalance.
@@ -128,7 +128,7 @@ export class FinanceClosingService {
       } });
       if (changed.count !== 1) throw new BadRequestException('La période a déjà été verrouillée.');
       // Recalcule après acquisition du verrou de ligne : le trigger bloque désormais toute nouvelle écriture concurrente.
-      const finalReport = await this.checklist(id);
+      const finalReport = await this.checklist(id, tx);
       if (!finalReport.canPrepare) throw new BadRequestException('Les contrôles ont changé pendant le verrouillage.');
       const finalSnapshot = { generatedAt: new Date().toISOString(), periodKey: period.periodKey, totals: finalReport.totals, checks: finalReport.checks, unresolved: finalReport.unresolved };
       await tx.financePeriod.update({ where: { id }, data: {
