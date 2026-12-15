@@ -232,12 +232,11 @@ export class AuthService {
       'users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions',
       'wallets.approve_payout', 'wallets.manage_payout',
     ]);
-    const requiresMfa = access.isSuperAdmin || permissions.some((permission) =>
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
+    const requiresMfa = access.isSuperAdmin || Boolean(mfa?.enabledAt) || permissions.some((permission) =>
       permission.startsWith('finance.') || sensitivePermissions.has(permission),
     );
     if (!requiresMfa) return this.issueSession(user, sessionMetadata);
-
-    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
     if (!mfa?.enabledAt) {
       return {
         mfaSetupRequired: true,
