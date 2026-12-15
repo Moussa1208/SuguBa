@@ -511,10 +511,10 @@ async function main() {
   const order1 = await prisma.order.upsert({
     where: { id: '00000000-0000-4000-8000-000000000001' },
     update: {
-      customerId: client1.id, shopId: shopModeAci.id, status: OrderStatus.CONFIRMED,
+      customerId: client1.id, shopId: shopModeAci.id,
       paymentMethod: PaymentMethod.CASH_ON_DELIVERY, totalAmount: firstVariant.price,
       subtotalProducts: firstVariant.price, discountAmount: 0, deliveryFee: 0,
-      paidAt: null, driverId: driver1.id, notes: 'Commande COD de démonstration — livraison à effectuer',
+      notes: 'Commande COD de démonstration — livraison à effectuer',
     },
     create: {
       id: '00000000-0000-4000-8000-000000000001',
@@ -543,10 +543,10 @@ async function main() {
   const order2 = await prisma.order.upsert({
     where: { id: '00000000-0000-4000-8000-000000000002' },
     update: {
-      customerId: client2.id, shopId: shopModeAci.id, status: OrderStatus.PENDING,
+      customerId: client2.id, shopId: shopModeAci.id,
       paymentMethod: PaymentMethod.MOBILE_MONEY, totalAmount: secondVariant.price.mul(2),
       subtotalProducts: secondVariant.price.mul(2), discountAmount: 0, deliveryFee: 0,
-      paidAt: null, driverId: null, notes: 'Commande Mobile Money en attente de paiement réel',
+      notes: 'Commande Mobile Money en attente de paiement réel',
     },
     create: {
       id: '00000000-0000-4000-8000-000000000002',
@@ -571,6 +571,17 @@ async function main() {
     },
   });
 
+  // One-time normalization of the legacy demo states. Never roll a progressed
+  // order back on subsequent seed runs.
+  const existingCodPayment = await prisma.paymentTransaction.count({ where: { orderId: order1.id } });
+  if (!order1.paidAt && existingCodPayment === 0 && order1.status === OrderStatus.PENDING) {
+    await prisma.order.update({ where: { id: order1.id }, data: { status: OrderStatus.CONFIRMED, driverId: driver1.id } });
+  }
+  const existingMobilePayment = await prisma.paymentTransaction.count({ where: { orderId: order2.id } });
+  if (!order2.paidAt && existingMobilePayment === 0 && order2.status === OrderStatus.CONFIRMED) {
+    await prisma.order.update({ where: { id: order2.id }, data: { status: OrderStatus.PENDING, driverId: null } });
+  }
+
   // Keep the COD collection at its legitimate initial state. Verification and
   // remittance must be performed through DeliveryService, never fabricated here.
   await prisma.cashCollection.upsert({
@@ -579,16 +590,6 @@ async function main() {
       driverId: driver1.id,
       expectedAmount: order1.totalAmount,
       currency: 'XOF',
-      status: 'PENDING',
-      collectedAmount: null,
-      remittedAmount: null,
-      declaredAt: null,
-      verifiedAt: null,
-      verifiedById: null,
-      remittedAt: null,
-      receivedById: null,
-      disputedAt: null,
-      disputedById: null,
       idempotencyKey: `cod-order:${order1.id}`,
     },
     create: {
