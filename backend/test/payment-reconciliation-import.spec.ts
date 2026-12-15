@@ -29,7 +29,7 @@ describe('Payment reconciliation import', () => {
     ].join('\n');
     const buffer = Buffer.from(csv);
 
-    const batch = await service.import(
+    const batch: any = await service.import(
       PaymentProvider.ORANGE_MONEY,
       { buffer, originalname: 'orange.csv', size: buffer.length },
       { id: 'admin-1' } as any,
