@@ -45,6 +45,7 @@ export const PERMISSIONS = {
   users: {
     view_user: 'users.view_user',
     manage_user_status: 'users.manage_user_status',
+    manage_permissions: 'users.manage_permissions',
   },
   finance: {
     payments_view: 'finance.payments.view',
@@ -103,6 +104,7 @@ export const ALL_PERMISSIONS = [
   PERMISSIONS.wallets.manage_payout,
   PERMISSIONS.users.view_user,
   PERMISSIONS.users.manage_user_status,
+  PERMISSIONS.users.manage_permissions,
   PERMISSIONS.messages.view_message,
   PERMISSIONS.messages.reply_message,
   PERMISSIONS.finance.payments_view,
