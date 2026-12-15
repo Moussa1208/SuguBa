@@ -57,21 +57,21 @@ export class PaymentReconciliationService {
   if(await this.prisma.paymentReconciliationBatch.findUnique({where:{provider_fileHash:{provider,fileHash:hash}}}))throw new ConflictException('Ce relevé a déjà été importé pour cet opérateur.');
   const rows=this.rows(file.buffer),dates=rows.map(r=>r.transactionDate);
   const minDate=new Date(Math.min(...dates.map(d=>d.getTime()))),maxDate=new Date(Math.max(...dates.map(d=>d.getTime())));
-  const seen=new Set<string>(),prepared:Array<any>=[];
+  const seenIds=new Set<string>(),seenReferences=new Set<string>(),prepared:Array<any>=[];
   for(const row of rows){
    if(!settled(row.providerStatus)){prepared.push({...row,status:ReconciliationLineStatus.NOT_SETTLED,paymentTransactionId:null,difference:null});continue;}
    if(!row.externalTransactionId&&!row.providerReference){
     prepared.push({...row,status:ReconciliationLineStatus.MISSING_INTERNAL,paymentTransactionId:null,difference:null});
     continue;
    }
-   const duplicateKey=row.externalTransactionId
-    ? `id:${row.externalTransactionId.trim().toLowerCase()}`
-    : `ref:${row.providerReference!.trim().toLowerCase()}`;
-   if(seen.has(duplicateKey)){
+   const normalizedId=row.externalTransactionId?.trim().toLowerCase();
+   const normalizedReference=row.providerReference?.trim().toLowerCase();
+   if((normalizedId&&seenIds.has(normalizedId))||(normalizedReference&&seenReferences.has(normalizedReference))){
     prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});
     continue;
    }
-   seen.add(duplicateKey);
+   if(normalizedId)seenIds.add(normalizedId);
+   if(normalizedReference)seenReferences.add(normalizedReference);
    const priorLine=await this.prisma.paymentReconciliationLine.findFirst({
     where:{
      batch:{is:{provider}},
