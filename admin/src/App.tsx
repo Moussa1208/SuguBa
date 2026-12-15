@@ -254,7 +254,9 @@ function App() {
   }, [selectedShopId]);
 
   useEffect(() => {
-    void loadProfile(localStorage.getItem('suguba-admin-token'));
+    const hasResetToken = Boolean(new URLSearchParams(window.location.search).get('resetToken'));
+    if (hasResetToken) localStorage.removeItem('suguba-admin-token');
+    void loadProfile(hasResetToken ? null : localStorage.getItem('suguba-admin-token'));
   }, [loadProfile]);
 
   useEffect(() => {
