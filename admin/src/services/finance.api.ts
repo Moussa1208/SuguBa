@@ -21,7 +21,7 @@ export const financeApi={
  rejectExpense:(id:string,reason:string)=>apiRequest<Expense>(`/admin/expenses/${id}/reject`,{method:'POST',body:JSON.stringify({reason})}),
  payExpense:(id:string,method:ExpensePaymentMethod,paymentReference:string)=>apiRequest<Expense>(`/admin/expenses/${id}/pay`,{method:'POST',body:JSON.stringify({method,paymentReference})}),
  reconciliationBatches:()=>apiRequest<PaymentReconciliationBatch[]>('/admin/payment-reconciliation'),
- reconciliationBatch:(id:string)=>apiRequest<PaymentReconciliationDetail>(`/admin/payment-reconciliation/${id}`),
+ reconciliationBatch:(id:string)=>apiRequest<PaymentReconciliationDetail>(`/admin/payment-reconciliation/${id}`),\n resolveReconciliationLine:(id:string,input:{decision:'MATCH'|'REJECT';reason:string;paymentTransactionId?:string})=>apiRequest<import('../types/finance.types').PaymentReconciliationDecision>(`/admin/payment-reconciliation/${id}/resolve`,{method:'POST',body:JSON.stringify(input)}),
  payoutReconciliationBatches:()=>apiRequest<PayoutReconciliationBatch[]>('/admin/payout-reconciliation'),
  payoutReconciliationBatch:(id:string)=>apiRequest<PayoutReconciliationDetail>(`/admin/payout-reconciliation/${id}`),
  importPayoutReconciliation:async(provider:string,file:File)=>{const form=new FormData();form.append('file',file);const token=localStorage.getItem('suguba-admin-token');if(!token)throw new Error('Session expirée.');const response=await fetch(`${API_BASE}/admin/payout-reconciliation/import?provider=${provider}`,{method:'POST',headers:{Authorization:`Bearer ${token}`},body:form});const data=await response.json();if(!response.ok)throw new Error(data?.message??'Import du relevé des reversements impossible.');return data as PayoutReconciliationBatch;},
