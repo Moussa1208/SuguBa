@@ -132,6 +132,46 @@ describe('Payment reconciliation manual resolution', () => {
     expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
     expect(tx.paymentReconciliationDecision.create).not.toHaveBeenCalled();
   });
+
+  it('rejects a transaction with a different currency', async () => {
+    const wrongCurrency = { ...payment, currency: 'EUR' };
+    const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(wrongCurrency) } });
+
+    await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+  });
+
+  it('rejects a transaction that is not marked as paid', async () => {
+    const unpaid = { ...payment, status: PaymentTransactionStatus.PENDING };
+    const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(unpaid) } });
+
+    await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
+    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+  });
+
+  it('records a rejection decision without changing the imported line or batch totals', async () => {
+    const { tx, service } = setup();
+
+    await expect(service.resolveLine('line-1', {
+      decision: 'REJECT',
+      reason: 'Justificatif opérateur non probant',
+    }, actor)).resolves.toEqual({ id: 'decision-1' });
+
+    expect(tx.paymentTransaction.findUnique).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationBatch.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationDecision.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({
+        lineId: 'line-1',
+        actorId: 'admin-1',
+        decision: 'REJECT',
+        previousStatus: ReconciliationLineStatus.AMOUNT_MISMATCH,
+        paymentTransactionId: null,
+      }),
+      include: { actor: { select: { id: true, name: true } } },
+    });
+  });
+
 });
 
 describe('Payment reconciliation candidate search', () => {
