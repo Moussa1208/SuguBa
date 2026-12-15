@@ -443,3 +443,144 @@
     padding: 13px;
   }
 }
+
+
+/* Responsive hardening for merchant balances, ledger, expenses and payout workflows. */
+.finance-module .finance-inline-form {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr));
+  align-items: end;
+  gap: 12px;
+  width: 100%;
+  min-width: 0;
+  margin: 14px 0;
+  padding: 16px;
+  border: 1px solid var(--sg-border, #e7e8e1);
+  border-radius: 13px;
+  background: var(--sg-surface, #fff);
+}
+.finance-module .finance-inline-form label,
+.finance-module .finance-filters label {
+  display: grid;
+  min-width: 0;
+  gap: 6px;
+  color: var(--sg-muted, #64746c);
+  font-size: .84rem;
+  font-weight: 650;
+  line-height: 1.4;
+}
+.finance-module .finance-inline-form input,
+.finance-module .finance-inline-form select,
+.finance-module .finance-filters select {
+  width: 100%;
+  min-width: 0;
+  max-width: 100%;
+  min-height: 40px;
+  padding: 9px 11px;
+  border: 1px solid var(--sg-border, #e7e8e1);
+  border-radius: 9px;
+  background: #fff;
+  color: var(--sg-ink, #17211f);
+  font: inherit;
+}
+.finance-module .finance-inline-form button {
+  min-height: 40px;
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-inline-form [role="status"],
+.finance-module .finance-inline-form small {
+  min-width: 0;
+  overflow-wrap: anywhere;
+  line-height: 1.45;
+}
+.finance-module .finance-filters {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  margin: 14px 0;
+}
+.finance-module .finance-filters select {
+  flex: 0 1 260px;
+}
+.finance-module .payout-reconciliation {
+  display: grid;
+  gap: 10px;
+  min-width: 0;
+}
+.finance-module .payout-reconciliation-detail {
+  min-width: 0;
+  margin-top: 16px;
+}
+.finance-module .payout-reconciliation-detail .panel-heading {
+  flex-wrap: wrap;
+  gap: 10px;
+}
+.finance-module .expense-detail,
+.finance-module .finance-detail {
+  max-width: 100%;
+  min-width: 0;
+  overflow: hidden;
+}
+.finance-module .expense-detail h3,
+.finance-module .finance-detail h3,
+.finance-module .expense-detail small,
+.finance-module .expense-detail p {
+  overflow-wrap: anywhere;
+}
+.finance-module .expense-detail > button,
+.finance-module .expense-detail h4 + button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-audit {
+  overflow-wrap: anywhere;
+}
+.finance-module .finance-audit small {
+  color: var(--sg-muted, #77817b);
+}
+.finance-module .table-wrap .data-table td button {
+  max-width: 100%;
+  white-space: normal;
+}
+@media (max-width: 760px) {
+  .finance-module .finance-inline-form {
+    grid-template-columns: minmax(0, 1fr);
+    padding: 13px;
+  }
+  .finance-module .finance-inline-form > button {
+    width: 100%;
+  }
+  .finance-module .finance-filters {
+    display: grid;
+    grid-template-columns: minmax(0, 1fr);
+    align-items: stretch;
+  }
+  .finance-module .finance-filters select {
+    width: 100%;
+  }
+  .finance-module .period-actions {
+    width: 100%;
+  }
+  .finance-module .period-actions button {
+    flex: 1 1 100%;
+    white-space: normal;
+  }
+}
+@media (max-width: 420px) {
+  .finance-module .table-wrap {
+    border-radius: 10px;
+  }
+  .finance-module .finance-pagination,
+  .finance-module .pagination-row {
+    align-items: stretch;
+  }
+  .finance-module .finance-pagination button,
+  .finance-module .pagination-row button {
+    flex: 1 1 40%;
+    white-space: normal;
+  }
+}
