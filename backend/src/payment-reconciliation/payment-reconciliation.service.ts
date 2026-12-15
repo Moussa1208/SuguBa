@@ -154,5 +154,5 @@ export class PaymentReconciliationService {
  }
 
  list(){return this.prisma.paymentReconciliationBatch.findMany({orderBy:{createdAt:'desc'},take:50,include:{createdBy:{select:{id:true,name:true}}}});}
- async detail(id:string){const batch=await this.prisma.paymentReconciliationBatch.findUnique({where:{id},include:{createdBy:{select:{id:true,name:true}},lines:{orderBy:{rowNumber:'asc'},include:{paymentTransaction:{select:{id:true,providerReference:true,externalTransactionId:true,status:true,amount:true,order:{select:{id:true}}}}}}}});if(!batch)throw new NotFoundException('Import de rapprochement introuvable.');return batch;}
+ async detail(id:string){const batch=await this.prisma.paymentReconciliationBatch.findUnique({where:{id},include:{createdBy:{select:{id:true,name:true}},lines:{orderBy:{rowNumber:'asc'},include:{paymentTransaction:{select:{id:true,providerReference:true,externalTransactionId:true,status:true,amount:true,order:{select:{id:true}}}},decisions:{orderBy:{createdAt:'desc' as const},include:{actor:{select:{id:true,name:true}}}}}}}});if(!batch)throw new NotFoundException('Import de rapprochement introuvable.');return batch;}
 }
