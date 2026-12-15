@@ -580,32 +580,82 @@ function App() {
   }
 
   if (!currentUser) {
+    const submitAuth = authMode === 'login'
+      ? submitLogin
+      : authMode === 'forgot'
+        ? submitForgotPassword
+        : submitResetPassword;
     return (
       <div className="auth-shell">
-        <form className="auth-panel auth-form" onSubmit={submitLogin}>
+        <form className="auth-panel auth-form" onSubmit={submitAuth}>
           <Brand />
-          <h2>Connexion administration</h2>
-          <label>
-            Pseudo ou adresse e-mail
-            <input
-              autoFocus
-              autoComplete="username"
-              value={login.identifier}
-              onChange={(event) => setLogin({ ...login, identifier: event.target.value })}
-              required
-            />
-          </label>
-          <label>
-            Mot de passe
-            <input
-              type="password"
-              value={login.password}
-              onChange={(event) => setLogin({ ...login, password: event.target.value })}
-              required
-            />
-          </label>
-          {error && <div className="error-box">{error}</div>}
-          <button className="primary-btn">Se connecter</button>
+          <h2>{authMode === 'login' ? 'Connexion administration' : authMode === 'forgot' ? 'Mot de passe oublié' : 'Créer un nouveau mot de passe'}</h2>
+          {authMode === 'login' && (
+            <>
+              <label>
+                Pseudo ou adresse e-mail
+                <input
+                  autoFocus
+                  autoComplete="username"
+                  value={login.identifier}
+                  onChange={(event) => setLogin({ ...login, identifier: event.target.value })}
+                  required
+                />
+              </label>
+              <label>
+                Mot de passe
+                <input
+                  type="password"
+                  autoComplete="current-password"
+                  value={login.password}
+                  onChange={(event) => setLogin({ ...login, password: event.target.value })}
+                  required
+                />
+              </label>
+            </>
+          )}
+          {authMode === 'forgot' && (
+            <>
+              <p className="helper-text">Saisissez l’adresse e-mail associée à votre compte. Si elle correspond à un compte actif, vous recevrez un lien valable 30 minutes.</p>
+              <label>
+                Adresse e-mail
+                <input type="email" autoComplete="email" maxLength={254} value={recoveryEmail} onChange={(event) => setRecoveryEmail(event.target.value)} required />
+              </label>
+            </>
+          )}
+          {authMode === 'reset' && (
+            <>
+              <p className="helper-text">Choisissez un mot de passe de 8 caractères minimum. Le lien ne peut être utilisé qu’une seule fois.</p>
+              {!resetToken && <div className="error-box">Le lien est incomplet. Demandez une nouvelle réinitialisation.</div>}
+              <label>
+                Nouveau mot de passe
+                <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={newPassword} onChange={(event) => setNewPassword(event.target.value)} required disabled={!resetToken} />
+              </label>
+              <label>
+                Confirmer le mot de passe
+                <input type="password" autoComplete="new-password" minLength={8} maxLength={128} value={confirmNewPassword} onChange={(event) => setConfirmNewPassword(event.target.value)} required disabled={!resetToken} />
+              </label>
+            </>
+          )}
+          {authNotice && <div className="success-box" role="status">{authNotice}</div>}
+          {error && <div className="error-box" role="alert">{error}</div>}
+          <button className="primary-btn" disabled={loading || (authMode === 'reset' && !resetToken)}>
+            {loading ? 'Veuillez patienter…' : authMode === 'login' ? 'Se connecter' : authMode === 'forgot' ? 'Envoyer le lien' : 'Modifier le mot de passe'}
+          </button>
+          {authMode === 'login' ? (
+            <button type="button" className="ghost-btn" onClick={() => {
+              setRecoveryEmail(login.identifier.includes('@') ? login.identifier.trim() : '');
+              setAuthNotice('');
+              setError('');
+              setAuthMode('forgot');
+            }}>Mot de passe oublié ?</button>
+          ) : (
+            <button type="button" className="ghost-btn" onClick={() => {
+              setAuthMode('login');
+              setAuthNotice('');
+              setError('');
+            }}>Retour à la connexion</button>
+          )}
         </form>
       </div>
     );
