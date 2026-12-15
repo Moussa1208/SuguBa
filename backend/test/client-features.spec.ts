@@ -73,7 +73,7 @@ describe('client features', () => {
     const findMany = jest.fn().mockResolvedValue([user]);
     const service = new AuthService(
       new JwtService({ secret: 'test-secret' }),
-      { user: { findMany, findUniqueOrThrow: jest.fn().mockResolvedValue(access) }, adminSession: { create: jest.fn().mockResolvedValue({ id: 'session-admin' }) } } as unknown as PrismaService,
+      { user: { findMany, findUniqueOrThrow: jest.fn().mockResolvedValue(access) }, adminSession: { create: jest.fn().mockResolvedValue({ id: 'session-admin' }) }, adminMfa: { findUnique: jest.fn().mockResolvedValue(null) } } as unknown as PrismaService,
       {} as GoogleIdentityService,
     );
     await service.login(loginSchema.parse({ identifier: ' admin ', password: 'password123' }));
