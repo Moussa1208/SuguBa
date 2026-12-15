@@ -71,6 +71,7 @@ model User {
   permissionChangesMade AdminPermissionAudit[] @relation("AdminPermissionAuditActor")
   permissionChangesReceived AdminPermissionAudit[] @relation("AdminPermissionAuditTarget")
   adminSessions AdminSession[]
+  passwordResetTokens PasswordResetToken[];
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
   createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
@@ -1567,6 +1568,20 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+model PasswordResetToken {
+  id        String   @id @default(uuid())
+  userId    String
+  tokenHash String   @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime @default(now())
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt, usedAt])
+  @@map("password_reset_tokens")
 }
 
 model AdminSession {
