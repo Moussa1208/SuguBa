@@ -1,5 +1,5 @@
 import { BadRequestException, ConflictException } from '@nestjs/common';
-import { PaymentProvider, PaymentTransactionStatus, ReconciliationLineStatus } from '@prisma/client';
+import { PaymentProvider, PaymentTransactionStatus, Prisma, ReconciliationLineStatus } from '@prisma/client';
 import { PaymentReconciliationService } from '../src/payment-reconciliation/payment-reconciliation.service';
 
 describe('Payment reconciliation manual resolution', () => {
@@ -67,6 +67,21 @@ describe('Payment reconciliation manual resolution', () => {
       }),
       include: { actor: { select: { id: true, name: true } } },
     });
+  });
+
+  it('converts a database uniqueness conflict into a reconciliation conflict', async () => {
+    const prismaError = new Prisma.PrismaClientKnownRequestError('Unique constraint failed', {
+      code: 'P2002',
+      clientVersion: 'test',
+    });
+    const { service } = setup();
+    const prisma = (service as any).prisma;
+    prisma.$transaction.mockRejectedValue(prismaError);
+
+    await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
+    await expect(service.resolveLine('line-1', match(), actor)).rejects.toThrow(
+      'Cette transaction est déjà liée à une autre ligne de rapprochement.',
+    );
   });
 
   it('rejects a transaction with a different amount', async () => {
