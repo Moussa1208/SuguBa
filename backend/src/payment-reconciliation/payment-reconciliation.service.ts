@@ -57,7 +57,7 @@ export class PaymentReconciliationService {
   if(await this.prisma.paymentReconciliationBatch.findUnique({where:{provider_fileHash:{provider,fileHash:hash}}}))throw new ConflictException('Ce relevé a déjà été importé pour cet opérateur.');
   const rows=this.rows(file.buffer),dates=rows.map(r=>r.transactionDate);
   const minDate=new Date(Math.min(...dates.map(d=>d.getTime()))),maxDate=new Date(Math.max(...dates.map(d=>d.getTime())));
-  const seenIds=new Set<string>(),seenReferences=new Set<string>(),prepared:Array<any>=[];
+  const seenIds=new Set<string>(),seenReferences=new Set<string>(),matchedPaymentIds=new Set<string>(),prepared:Array<any>=[];
   for(const row of rows){
    if(!settled(row.providerStatus)){prepared.push({...row,status:ReconciliationLineStatus.NOT_SETTLED,paymentTransactionId:null,difference:null});continue;}
    if(!row.externalTransactionId&&!row.providerReference){
@@ -109,6 +109,11 @@ export class PaymentReconciliationService {
    }
    const payment=idPayment??referencePayment;
    if(!payment){prepared.push({...row,status:ReconciliationLineStatus.MISSING_INTERNAL,paymentTransactionId:null,difference:null});continue;}
+   if(matchedPaymentIds.has(payment.id)){
+    prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});
+    continue;
+   }
+   matchedPaymentIds.add(payment.id);
    const delta=Number((row.amount-Number(payment.amount)).toFixed(2));
    const ok=Math.abs(delta)<0.005&&payment.currency===row.currency&&payment.status===PaymentTransactionStatus.PAID;
    prepared.push({...row,status:ok?ReconciliationLineStatus.MATCHED:ReconciliationLineStatus.AMOUNT_MISMATCH,paymentTransactionId:payment.id,difference:delta===0?null:new Prisma.Decimal(delta.toFixed(2))});
