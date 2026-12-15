@@ -1,4 +1,4 @@
-import { Role, UserStatus } from '@prisma/client';
+import { UserStatus } from '@prisma/client';
 import { AuthService } from '../src/auth/auth.service';
 import { GoogleIdentityService } from '../src/auth/google-identity.service';
 import { PrismaService } from '../src/prisma/prisma.service';
@@ -58,10 +58,8 @@ describe('AuthService password reset', () => {
   });
 
   it('changes the password and revokes active administrator sessions after a valid reset', async () => {
-    const tokenUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
     const userUpdate = jest.fn().mockResolvedValue({});
     const sessionUpdateMany = jest.fn().mockResolvedValue({ count: 2 });
-    const invalidateOtherTokens = jest.fn().mockResolvedValue({ count: 0 });
     const tx = {
       passwordResetToken: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
       user: { update: userUpdate },
@@ -84,8 +82,7 @@ describe('AuthService password reset', () => {
       where: { userId: 'user-1', revokedAt: null },
       data: { revokedAt: expect.any(Date) },
     });
-    expect(tokenUpdateMany).toHaveBeenCalled();
-    expect(invalidateOtherTokens).not.toHaveBeenCalled();
+    expect(tx.passwordResetToken.updateMany).toHaveBeenCalledTimes(2);
   });
 
   it('rejects an invalid, expired, or already-used token', async () => {
