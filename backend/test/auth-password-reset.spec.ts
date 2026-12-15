@@ -40,6 +40,7 @@ describe('AuthService password reset', () => {
     const tx = { passwordResetToken: { create: tokenCreate, updateMany: tokenUpdateMany } };
     const prisma = {
       user: { findFirst: jest.fn().mockResolvedValue(user) },
+      passwordResetToken: { findFirst: jest.fn().mockResolvedValue(null) },
       $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
     } as unknown as PrismaService;
     const fetch = jest.spyOn(global, 'fetch').mockResolvedValue({ ok: true } as Response);
