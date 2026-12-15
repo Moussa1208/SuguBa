@@ -169,7 +169,7 @@ export class WalletsController {
   @Post('admin/payout-reconciliation/import')
   @UseInterceptors(FileInterceptor('file', { limits: { fileSize: 5 * 1024 * 1024, files: 1 } }))
   async importPayoutReconciliation(@CurrentUser() user: RequestUser, @Query('provider') provider: string, @UploadedFile() file?: {buffer:Buffer;originalname:string;size:number}) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) throw new ForbiddenException('Accès réservé aux administrateurs.');
+    if (!hasPermission(user, PERMISSIONS.finance.payouts_view)) throw new ForbiddenException('Permission finance.payouts.view requise.');
     if (!Object.values(PaymentProvider).includes(provider as PaymentProvider)) throw new BadRequestException('Opérateur invalide.');
     return this.wallets.importPayoutStatement(provider as PaymentProvider, file as any, user.id);
   }
