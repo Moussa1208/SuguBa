@@ -35,7 +35,7 @@ describe('JwtStrategy MFA enforcement', () => {
     } as unknown as PrismaService;
     const strategy = strategyWith(prisma);
 
-    const result = await strategy.validate(request, { sub: 'admin-2', sid: 'session-2' });
+    const result = await strategy.validate(request, { sub: 'admin-2', sid: 'session-2' }) as { sessionId?: string; isSuperAdmin?: boolean };
 
     expect(result.sessionId).toBe('session-2');
     expect(result.isSuperAdmin).toBe(true);
@@ -52,7 +52,7 @@ describe('JwtStrategy MFA enforcement', () => {
     } as unknown as PrismaService;
     const strategy = strategyWith(prisma);
 
-    const result = await strategy.validate(request, { sub: 'admin-3', sid: 'session-3' });
+    const result = await strategy.validate(request, { sub: 'admin-3', sid: 'session-3' }) as { sessionId?: string };
 
     expect(result.sessionId).toBe('session-3');
   });
