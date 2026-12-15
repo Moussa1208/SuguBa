@@ -1,3 +1,4 @@
+import { createHash } from 'crypto';
 import { UserStatus } from '@prisma/client';
 import { AuthService } from '../src/auth/auth.service';
 import { GoogleIdentityService } from '../src/auth/google-identity.service';
@@ -12,9 +13,12 @@ describe('AuthService password reset', () => {
   };
 
   afterEach(() => {
-    process.env.RESEND_API_KEY = originalEnv.apiKey;
-    process.env.RESEND_FROM_EMAIL = originalEnv.from;
-    process.env.PASSWORD_RESET_URL = originalEnv.url;
+    if (originalEnv.apiKey === undefined) delete process.env.RESEND_API_KEY;
+    else process.env.RESEND_API_KEY = originalEnv.apiKey;
+    if (originalEnv.from === undefined) delete process.env.RESEND_FROM_EMAIL;
+    else process.env.RESEND_FROM_EMAIL = originalEnv.from;
+    if (originalEnv.url === undefined) delete process.env.PASSWORD_RESET_URL;
+    else process.env.PASSWORD_RESET_URL = originalEnv.url;
     jest.restoreAllMocks();
   });
 
@@ -55,7 +59,8 @@ describe('AuthService password reset', () => {
     const link = emailPayload.html.match(/href="([^"]+)"/)?.[1] as string;
     const rawToken = new URL(link).searchParams.get('resetToken');
     expect(rawToken).toBeTruthy();
-    expect(rawToken).not.toBe(storedHash);
+    expect(rawToken).toBeTruthy();
+    expect(createHash('sha256').update(rawToken as string).digest('hex')).toBe(storedHash);
   });
 
   it('changes the password and revokes active administrator sessions after a valid reset', async () => {
