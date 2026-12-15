@@ -815,7 +815,13 @@ describe('COD cash collection reconciliation integrity', () => {
         { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_EARNED', direction: 'CREDIT', amount: new Prisma.Decimal(1000), currency: 'XOF' },
       ],
     };
-    const prisma = { $transaction: jest.fn().mockResolvedValue([[collection], 1]) };
+    const prisma = {
+      cashCollection: {
+        findMany: jest.fn().mockResolvedValue([collection]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      $transaction: jest.fn().mockResolvedValue([[collection], 1]),
+    };
     const service = new DeliveryService(prisma as unknown as PrismaService);
 
     const result = await service.reconcileCashCollections(admin, {});
