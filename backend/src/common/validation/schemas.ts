@@ -65,6 +65,25 @@ export const passwordResetSchema = z.object({
   password: z.string().min(8).max(128),
 });
 
+export const mfaSetupSchema = z.object({
+  setupToken: z.string().min(20).max(4096),
+});
+
+export const mfaEnableSchema = z.object({
+  setupToken: z.string().min(20).max(4096),
+  code: z.string().regex(/^\\d{6}$/),
+});
+
+export const mfaVerifySchema = z.object({
+  challengeToken: z.string().min(20).max(4096),
+  code: z.string().trim().min(6).max(20),
+});
+
+export const mfaDisableSchema = z.object({
+  password: z.string().min(8).max(128),
+  code: z.string().regex(/^\\d{6}$/),
+});
+
 export const googleLoginSchema = z.object({
   idToken: z.string().min(1).max(8192),
 });
