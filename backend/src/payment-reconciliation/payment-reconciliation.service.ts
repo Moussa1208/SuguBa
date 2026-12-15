@@ -39,13 +39,11 @@ export class PaymentReconciliationService {
   const headers=matrix[0].map(normalize);
   const find=(aliases:string[])=>headers.findIndex(h=>aliases.includes(h));
   const columns={id:find(['transactionid','idtransaction','externaltransactionid','transactionreference','id']),reference:find(['reference','providerreference','merchantreference','referencetransaction']),date:find(['date','transactiondate','datetime','dateoperation']),amount:find(['amount','montant','transactionamount']),currency:find(['currency','devise']),status:find(['status','statut','transactionstatus','etat']),phone:find(['phone','telephone','msisdn','numero'])};
-  if(columns.id<0&&columns.reference<0)throw new BadRequestException('Colonne transaction_id ou reference introuvable.');
   for(const key of ['date','amount','status'] as const)if(columns[key]<0)throw new BadRequestException(`Colonne obligatoire manquante : ${key}.`);
   return matrix.slice(1).map((cells,index)=>{
    const value=(i:number)=>i>=0?(cells[i]??'').trim():'';
    const rawData=Object.fromEntries(headers.map((h,i)=>[h,cells[i]??'']));
    const externalTransactionId=value(columns.id)||null,providerReference=value(columns.reference)||null;
-   if(!externalTransactionId&&!providerReference)throw new BadRequestException(`Identifiant absent à la ligne ${index+2}.`);
    const currency=(value(columns.currency)||'XOF').toUpperCase();
    if(currency!=='XOF')throw new BadRequestException(`Devise non prise en charge à la ligne ${index+2} : ${currency}.`);
    return {rowNumber:index+2,externalTransactionId,providerReference,transactionDate:parseDate(value(columns.date)),amount:parseAmount(value(columns.amount)),currency,providerStatus:value(columns.status),phone:value(columns.phone)||null,rawData};
@@ -62,9 +60,32 @@ export class PaymentReconciliationService {
   const seen=new Set<string>(),prepared:Array<any>=[];
   for(const row of rows){
    if(!settled(row.providerStatus)){prepared.push({...row,status:ReconciliationLineStatus.NOT_SETTLED,paymentTransactionId:null,difference:null});continue;}
-   const duplicateKey=row.externalTransactionId?row.externalTransactionId.toLowerCase():row.providerReference?.toLowerCase();
-   if(duplicateKey&&seen.has(duplicateKey)){prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});continue;}
-   if(duplicateKey)seen.add(duplicateKey);
+   if(!row.externalTransactionId&&!row.providerReference){
+    prepared.push({...row,status:ReconciliationLineStatus.MISSING_INTERNAL,paymentTransactionId:null,difference:null});
+    continue;
+   }
+   const duplicateKey=row.externalTransactionId
+    ? `id:${row.externalTransactionId.trim().toLowerCase()}`
+    : `ref:${row.providerReference!.trim().toLowerCase()}`;
+   if(seen.has(duplicateKey)){
+    prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});
+    continue;
+   }
+   seen.add(duplicateKey);
+   const priorLine=await this.prisma.paymentReconciliationLine.findFirst({
+    where:{
+     batch:{is:{provider}},
+     OR:[
+      ...(row.externalTransactionId?[{externalTransactionId:row.externalTransactionId}]:[]),
+      ...(row.providerReference?[{providerReference:row.providerReference}]:[])
+     ]
+    },
+    select:{id:true}
+   });
+   if(priorLine){
+    prepared.push({...row,status:ReconciliationLineStatus.DUPLICATE,paymentTransactionId:null,difference:null});
+    continue;
+   }
    let payment:{id:string;amount:Prisma.Decimal;currency:string;status:PaymentTransactionStatus}|null=null;
    if(row.externalTransactionId)payment=await this.prisma.paymentTransaction.findFirst({where:{provider,externalTransactionId:row.externalTransactionId},select:{id:true,amount:true,currency:true,status:true}});
    if(!payment&&row.providerReference){
