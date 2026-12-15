@@ -149,32 +149,55 @@ function App() {
   }, []);
 
   const loadData = useCallback(async () => {
+    if (!currentUser) return;
+
+    const canViewShops = currentUser.permissions.includes('shops.view_shop');
+    const canViewProducts = currentUser.permissions.includes('products.view_product');
+    const canViewOrders = currentUser.permissions.includes('orders.view_order');
+
+    // Ne demander que les ressources autorisées pour éviter les 403
+    // sur les comptes spécialisés (ex. Finance) et ne pas élargir leurs droits.
     setWorking(true);
     try {
       const [shopResult, productResult, orderResult, categoryResult] = await Promise.allSettled([
-        apiRequest<Paginated<Shop>>('/shops?onlyPublished=false&limit=100'),
-        apiRequest<Paginated<Product>>('/products/merchant?limit=100'),
-        apiRequest<Paginated<Order>>('/orders?limit=100'),
+        canViewShops
+          ? apiRequest<Paginated<Shop>>('/shops?onlyPublished=false&limit=100')
+          : Promise.resolve(null),
+        canViewProducts
+          ? apiRequest<Paginated<Product>>('/products/merchant?limit=100')
+          : Promise.resolve(null),
+        canViewOrders
+          ? apiRequest<Paginated<Order>>('/orders?limit=100')
+          : Promise.resolve(null),
         apiRequest<Category[]>('/categories'),
       ]);
       const failures: string[] = [];
-      if (shopResult.status === 'fulfilled') {
+
+      if (!canViewShops) {
+        setShops([]);
+        setSelectedShopId('');
+      } else if (shopResult.status === 'fulfilled' && shopResult.value) {
         setShops(shopResult.value.items);
         setSelectedShopId((current) => current || shopResult.value.items[0]?.id || '');
       } else {
         setShops([]);
         failures.push(`Boutiques : ${shopResult.reason instanceof Error ? shopResult.reason.message : 'chargement impossible'}`);
       }
-      if (productResult.status === 'fulfilled') setProducts(productResult.value.items);
+
+      if (!canViewProducts) setProducts([]);
+      else if (productResult.status === 'fulfilled' && productResult.value) setProducts(productResult.value.items);
       else {
         setProducts([]);
         failures.push(`Produits : ${productResult.reason instanceof Error ? productResult.reason.message : 'chargement impossible'}`);
       }
-      if (orderResult.status === 'fulfilled') setOrders(orderResult.value.items);
+
+      if (!canViewOrders) setOrders([]);
+      else if (orderResult.status === 'fulfilled' && orderResult.value) setOrders(orderResult.value.items);
       else {
         setOrders([]);
         failures.push(`Commandes : ${orderResult.reason instanceof Error ? orderResult.reason.message : 'chargement impossible'}`);
       }
+
       if (categoryResult.status === 'fulfilled') setCategories(categoryResult.value);
       else {
         setCategories([]);
