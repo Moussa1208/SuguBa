@@ -1,8 +1,8 @@
-import { ConflictException, Injectable, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { createHash, randomBytes, randomUUID } from 'crypto';
+import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
@@ -47,7 +47,7 @@ export class AuthService {
       throw new UnauthorizedException('Ce compte n’est pas actif.');
     }
 
-    return this.issueSession(user, sessionMetadata);
+    return this.startAdminAuthentication(user, sessionMetadata);
   }
 
   async loginMerchantDossier(loginInput: LoginInput) {
@@ -207,7 +207,203 @@ export class AuthService {
     if (user.status !== UserStatus.ACTIVE) {
       throw new UnauthorizedException('Ce compte n’est pas actif.');
     }
+    return this.startAdminAuthentication(user, sessionMetadata);
+  }
+
+  private async startAdminAuthentication(
+    user: Pick<User, 'id' | 'phone' | 'username' | 'name' | 'role' | 'status'>,
+    sessionMetadata?: { ipAddress?: string; userAgent?: string | null },
+  ) {
+    if (user.role !== Role.ADMIN) return this.issueSession(user, sessionMetadata);
+    const access = await this.prisma.user.findUniqueOrThrow({
+      where: { id: user.id },
+      select: {
+        isSuperAdmin: true,
+        accessRole: { select: { permissions: { select: { permissionCode: true } } } },
+        permissionOverrides: { select: { permissionCode: true, allowed: true } },
+      },
+    });
+    const permissions = resolvePermissions(
+      access.accessRole.permissions.map((permission) => permission.permissionCode),
+      access.permissionOverrides,
+      access.isSuperAdmin,
+    );
+    const sensitivePermissions = new Set([
+      'users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions',
+      'wallets.approve_payout', 'wallets.manage_payout',
+    ]);
+    const requiresMfa = access.isSuperAdmin || permissions.some((permission) =>
+      permission.startsWith('finance.') || sensitivePermissions.has(permission),
+    );
+    if (!requiresMfa) return this.issueSession(user, sessionMetadata);
+
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
+    if (!mfa?.enabledAt) {
+      return {
+        mfaSetupRequired: true,
+        setupToken: this.jwtService.sign({ sub: user.id, purpose: 'admin_mfa_setup' }, { expiresIn: '10m' }),
+      };
+    }
+    return {
+      mfaRequired: true,
+      challengeToken: this.jwtService.sign({ sub: user.id, purpose: 'admin_mfa_challenge' }, { expiresIn: '5m' }),
+    };
+  }
+
+  async setupMfa(setupToken: string) {
+    const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+    const secret = this.generateBase32Secret();
+    const encrypted = this.encryptMfaSecret(secret);
+    await this.prisma.adminMfa.upsert({
+      where: { userId: user.id },
+      create: { userId: user.id, pendingSecretEncrypted: encrypted, pendingExpiresAt: new Date(Date.now() + 10 * 60_000) },
+      update: { pendingSecretEncrypted: encrypted, pendingExpiresAt: new Date(Date.now() + 10 * 60_000) },
+    });
+    const account = encodeURIComponent(user.email ?? user.username ?? user.id);
+    const issuer = encodeURIComponent('SuguBa');
+    const otpauthUrl = `otpauth://totp/${issuer}:${account}?secret=${secret}&issuer=${issuer}&algorithm=SHA1&digits=6&period=30`;
+    return { secret, otpauthUrl, expiresInSeconds: 600 };
+  }
+
+  async enableMfa(setupToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
+    const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
+    if (!mfa?.pendingSecretEncrypted || !mfa.pendingExpiresAt || mfa.pendingExpiresAt <= new Date()) {
+      throw new UnauthorizedException('La configuration MFA a expiré. Recommencez.');
+    }
+    const secret = this.decryptMfaSecret(mfa.pendingSecretEncrypted);
+    if (!this.verifyTotp(secret, code)) throw new UnauthorizedException('Code de vérification incorrect.');
+
+    const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(5).toString('hex').toUpperCase());
+    await this.prisma.$transaction(async (tx) => {
+      await tx.adminMfa.update({
+        where: { userId: user.id },
+        data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: new Date() },
+      });
+      await tx.adminMfaRecoveryCode.deleteMany({ where: { mfaId: mfa.id } });
+      await tx.adminMfaRecoveryCode.createMany({
+        data: recoveryCodes.map((recoveryCode) => ({ mfaId: mfa.id, codeHash: this.hashMfaCode(recoveryCode) })),
+      });
+    });
+    const signedIn = await this.issueSession(user, sessionMetadata);
+    return { ...signedIn, recoveryCodes };
+  }
+
+  async verifyMfaChallenge(challengeToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
+    const user = await this.verifyMfaToken(challengeToken, 'admin_mfa_challenge');
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
+    if (!mfa?.enabledAt || !mfa.secretEncrypted) throw new UnauthorizedException('MFA non configurée pour ce compte.');
+    const secret = this.decryptMfaSecret(mfa.secretEncrypted);
+    let valid = this.verifyTotp(secret, code);
+    if (!valid) {
+      const codeHash = this.hashMfaCode(code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase());
+      const recovery = await this.prisma.adminMfaRecoveryCode.findFirst({ where: { mfaId: mfa.id, codeHash, usedAt: null }, select: { id: true } });
+      if (recovery) {
+        const claimed = await this.prisma.adminMfaRecoveryCode.updateMany({ where: { id: recovery.id, usedAt: null }, data: { usedAt: new Date() } });
+        valid = claimed.count === 1;
+      }
+    }
+    if (!valid) throw new UnauthorizedException('Code MFA invalide.');
     return this.issueSession(user, sessionMetadata);
+  }
+
+  async getMfaStatus(requestUser: RequestUser) {
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: requestUser.id }, select: { enabledAt: true, recoveryCodes: { where: { usedAt: null }, select: { id: true } } } });
+    return { enabled: Boolean(mfa?.enabledAt), mandatory: requestUser.role === Role.ADMIN, remainingRecoveryCodes: mfa?.recoveryCodes.length ?? 0 };
+  }
+
+  async disableMfa(requestUser: RequestUser, password: string, code: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: requestUser.id }, select: { id: true, passwordHash: true } });
+    if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) throw new UnauthorizedException('Mot de passe incorrect.');
+    const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
+    if (!mfa?.enabledAt || !mfa.secretEncrypted || !this.verifyTotp(this.decryptMfaSecret(mfa.secretEncrypted), code)) {
+      throw new UnauthorizedException('Code MFA invalide ou MFA non activée.');
+    }
+    await this.prisma.adminMfa.delete({ where: { userId: user.id } });
+    await this.prisma.adminSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    return { message: 'MFA désactivée. Toutes les sessions ont été révoquées ; reconnectez-vous.' };
+  }
+
+  private async verifyMfaToken(token: string, purpose: 'admin_mfa_setup' | 'admin_mfa_challenge') {
+    let payload: { sub: string; purpose: string };
+    try {
+      payload = await this.jwtService.verifyAsync(token);
+    } catch {
+      throw new UnauthorizedException('La vérification MFA a expiré. Recommencez la connexion.');
+    }
+    if (payload.purpose !== purpose || !payload.sub) throw new UnauthorizedException('Jeton MFA invalide.');
+    const user = await this.prisma.user.findUnique({ where: { id: payload.sub } });
+    if (!user || user.role !== Role.ADMIN || user.status !== UserStatus.ACTIVE) throw new UnauthorizedException('Compte administrateur invalide.');
+    return user;
+  }
+
+  private mfaEncryptionKey(): Buffer {
+    const configured = process.env.MFA_ENCRYPTION_KEY;
+    if (!configured) throw new InternalServerErrorException('MFA_ENCRYPTION_KEY doit être configurée pour activer le MFA.');
+    const key = Buffer.from(configured, 'base64');
+    if (key.length !== 32) throw new InternalServerErrorException('MFA_ENCRYPTION_KEY doit être une clé Base64 de 32 octets.');
+    return key;
+  }
+
+  private encryptMfaSecret(secret: string): string {
+    const iv = randomBytes(12);
+    const cipher = createCipheriv('aes-256-gcm', this.mfaEncryptionKey(), iv);
+    const encrypted = Buffer.concat([cipher.update(secret, 'utf8'), cipher.final()]);
+    return [iv.toString('base64'), cipher.getAuthTag().toString('base64'), encrypted.toString('base64')].join(':');
+  }
+
+  private decryptMfaSecret(value: string): string {
+    const [iv, tag, encrypted] = value.split(':');
+    try {
+      const decipher = createDecipheriv('aes-256-gcm', this.mfaEncryptionKey(), Buffer.from(iv, 'base64'));
+      decipher.setAuthTag(Buffer.from(tag, 'base64'));
+      return Buffer.concat([decipher.update(Buffer.from(encrypted, 'base64')), decipher.final()]).toString('utf8');
+    } catch {
+      throw new InternalServerErrorException('Impossible de déchiffrer le secret MFA. Vérifiez MFA_ENCRYPTION_KEY.');
+    }
+  }
+
+  private generateBase32Secret(): string {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    const bytes = randomBytes(20);
+    let bits = '';
+    for (const byte of bytes) bits += byte.toString(2).padStart(8, '0');
+    let output = '';
+    for (let i = 0; i < bits.length; i += 5) output += alphabet[parseInt(bits.slice(i, i + 5).padEnd(5, '0'), 2)];
+    return output;
+  }
+
+  private decodeBase32(value: string): Buffer {
+    const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
+    let bits = '';
+    for (const character of value.replace(/=+$/g, '').toUpperCase()) {
+      const index = alphabet.indexOf(character);
+      if (index < 0) throw new BadRequestException('Secret MFA invalide.');
+      bits += index.toString(2).padStart(5, '0');
+    }
+    const bytes: number[] = [];
+    for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
+    return Buffer.from(bytes);
+  }
+
+  private verifyTotp(secret: string, code: string): boolean {
+    if (!/^\\d{6}$/.test(code)) return false;
+    const key = this.decodeBase32(secret);
+    const counter = Math.floor(Date.now() / 30_000);
+    for (let offset = -1; offset <= 1; offset += 1) {
+      const message = Buffer.alloc(8);
+      message.writeBigUInt64BE(BigInt(counter + offset));
+      const digest = createHmac('sha1', key).update(message).digest();
+      const index = digest[digest.length - 1] & 0x0f;
+      const binary = ((digest[index] & 0x7f) << 24) | ((digest[index + 1] & 0xff) << 16) | ((digest[index + 2] & 0xff) << 8) | (digest[index + 3] & 0xff);
+      const expected = String(binary % 1_000_000).padStart(6, '0');
+      if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return true;
+    }
+    return false;
+  }
+
+  private hashMfaCode(code: string): string {
+    return createHash('sha256').update(code).digest('hex');
   }
 
   private async issueSession(
