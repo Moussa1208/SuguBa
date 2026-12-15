@@ -78,7 +78,7 @@ export class AuthController {
   @Post('mfa/enable')
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
   async enableMfa(
     @Body(new ZodValidationPipe(mfaEnableSchema)) body: { setupToken: string; code: string },
     @Req() request: Request,
@@ -92,7 +92,7 @@ export class AuthController {
   @Post('mfa/verify')
   @HttpCode(200)
   @UseGuards(ThrottlerGuard)
-  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
   async verifyMfa(
     @Body(new ZodValidationPipe(mfaVerifySchema)) body: { challengeToken: string; code: string },
     @Req() request: Request,
@@ -112,7 +112,7 @@ export class AuthController {
   @Post('mfa/disable')
   @HttpCode(200)
   @UseGuards(JwtAuthGuard, ThrottlerGuard)
-  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  @Throttle({ default: { ttl: 300_000, limit: 3 } })
   disableMfa(
     @CurrentUser() user: RequestUser,
     @Body(new ZodValidationPipe(mfaDisableSchema)) body: { password: string; code: string },
