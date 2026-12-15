@@ -1,9 +1,9 @@
 import { createHmac } from 'crypto';
 import { Role, UserStatus } from '@prisma/client';
+import { JwtService } from '@nestjs/jwt';
 import { AuthService } from '../src/auth/auth.service';
 import { GoogleIdentityService } from '../src/auth/google-identity.service';
 import { PrismaService } from '../src/prisma/prisma.service';
-import { JwtService } from '@nestjs/jwt';
 
 function totp(secret: string): string {
   const alphabet = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ234567';
@@ -11,9 +11,8 @@ function totp(secret: string): string {
   for (const character of secret) bits += alphabet.indexOf(character).toString(2).padStart(5, '0');
   const bytes: number[] = [];
   for (let i = 0; i + 8 <= bits.length; i += 8) bytes.push(parseInt(bits.slice(i, i + 8), 2));
-  const counter = Math.floor(Date.now() / 30_000);
   const message = Buffer.alloc(8);
-  message.writeBigUInt64BE(BigInt(counter));
+  message.writeBigUInt64BE(BigInt(Math.floor(Date.now() / 30_000)));
   const digest = createHmac('sha1', Buffer.from(bytes)).update(message).digest();
   const offset = digest[digest.length - 1] & 0x0f;
   const binary = ((digest[offset] & 0x7f) << 24) | ((digest[offset + 1] & 0xff) << 16) | ((digest[offset + 2] & 0xff) << 8) | (digest[offset + 3] & 0xff);
@@ -41,19 +40,14 @@ describe('AuthService administrator MFA', () => {
   it('validates RFC 6238 six-digit codes and rejects invalid input', () => {
     const service = new AuthService({} as JwtService, {} as PrismaService, {} as GoogleIdentityService);
     const secret = 'JBSWY3DPEHPK3PXP';
-    const code = totp(secret);
-    expect((service as any).findTotpCounter(secret, code)).not.toBeNull();
+    expect((service as any).findTotpCounter(secret, totp(secret))).not.toBeNull();
     expect((service as any).findTotpCounter(secret, 'not-a-code')).toBeNull();
   });
 
   it('requires setup for a privileged administrator without an enrolled factor', async () => {
     const user = { id: 'admin-1', phone: null, username: 'admin', name: 'Admin', role: Role.ADMIN, status: UserStatus.ACTIVE };
     const prisma = {
-      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({
-        isSuperAdmin: true,
-        accessRole: { permissions: [] },
-        permissionOverrides: [],
-      }) },
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ isSuperAdmin: true, accessRole: { permissions: [] }, permissionOverrides: [] }) },
       adminMfa: { findUnique: jest.fn().mockResolvedValue(null) },
     } as unknown as PrismaService;
     const jwt = { sign: jest.fn().mockReturnValue('short-lived-setup-token') } as unknown as JwtService;
@@ -62,66 +56,68 @@ describe('AuthService administrator MFA', () => {
     const result = await (service as any).startAdminAuthentication(user);
 
     expect(result).toEqual({ mfaSetupRequired: true, setupToken: 'short-lived-setup-token' });
-    expect(jwt.sign).toHaveBeenCalledWith(
-      { sub: 'admin-1', purpose: 'admin_mfa_setup' },
-      { expiresIn: '10m' },
-    );
+    expect(jwt.sign).toHaveBeenCalledWith({ sub: 'admin-1', purpose: 'admin_mfa_setup' }, { expiresIn: '10m' });
   });
 
-  it('issues a server session only after a valid TOTP challenge', async () => {
+  it('issues a server session only after a valid TOTP challenge and records the event', async () => {
     process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
     const secret = 'JBSWY3DPEHPK3PXP';
     const user = { id: 'admin-2', phone: null, username: 'admin2', name: 'Admin 2', role: Role.ADMIN, status: UserStatus.ACTIVE };
-    const service = new AuthService(
-      { verifyAsync: jest.fn().mockResolvedValue({ sub: user.id, purpose: 'admin_mfa_challenge' }), sign: jest.fn().mockReturnValue('access-token') } as unknown as JwtService,
-      {
-        user: {
-          findUnique: jest.fn().mockResolvedValue(user),
-          findUniqueOrThrow: jest.fn().mockResolvedValue({ isSuperAdmin: true, accessRole: { permissions: [] }, permissionOverrides: [] }),
-        },
-        adminMfa: {
-          findUnique: jest.fn().mockResolvedValue({
-            id: 'mfa-1', enabledAt: new Date(), secretEncrypted: 'encrypted-placeholder',
-          }),
-          updateMany: jest.fn().mockResolvedValue({ count: 1 }),
-        },
-        adminSession: { create: jest.fn().mockResolvedValue({ id: 'session-1' }) },
-        adminSecurityAudit: { create: jest.fn().mockResolvedValue({}) },
-      } as unknown as PrismaService,
-      {} as GoogleIdentityService,
-    );
-    const encrypted = (service as any).encryptMfaSecret(secret) as string;
-    const prisma = (service as any).prisma as PrismaService;
-    jest.spyOn(prisma.adminMfa, 'findUnique').mockResolvedValue({
-      id: 'mfa-1', userId: user.id, secretEncrypted: encrypted, enabledAt: new Date(),
-      pendingSecretEncrypted: null, pendingExpiresAt: null, lastUsedStep: null, createdAt: new Date(), updatedAt: new Date(),
-    } as any);
+    const encryptor = new AuthService({} as JwtService, {} as PrismaService, {} as GoogleIdentityService);
+    const encrypted = (encryptor as any).encryptMfaSecret(secret) as string;
+    const auditCreate = jest.fn().mockResolvedValue({});
+    const sessionCreate = jest.fn().mockResolvedValue({ id: 'session-1' });
+    const prisma = {
+      user: {
+        findUnique: jest.fn().mockResolvedValue(user),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({ isSuperAdmin: true, accessRole: { permissions: [] }, permissionOverrides: [] }),
+      },
+      adminMfa: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'mfa-1', userId: user.id, secretEncrypted: encrypted, enabledAt: new Date(),
+          pendingSecretEncrypted: null, pendingExpiresAt: null, lastUsedStep: null, createdAt: new Date(), updatedAt: new Date(),
+        }),
+        updateMany: jest.fn().mockResolvedValue({ count: 1 }),
+      },
+      adminSession: { create: sessionCreate },
+      adminSecurityAudit: { create: auditCreate },
+    } as unknown as PrismaService;
+    const jwt = {
+      verifyAsync: jest.fn().mockResolvedValue({ sub: user.id, purpose: 'admin_mfa_challenge' }),
+      sign: jest.fn().mockReturnValue('access-token'),
+    } as unknown as JwtService;
+    const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
 
-    const result = await service.verifyMfaChallenge('challenge-token', totp(secret));
+    const result = await service.verifyMfaChallenge('challenge-token', totp(secret), {
+      ipAddress: '203.0.113.10',
+      userAgent: 'Test browser',
+    });
 
     expect(result.access_token).toBe('access-token');
     expect(prisma.adminMfa.updateMany).toHaveBeenCalled();
-    expect(prisma.adminSession.create).toHaveBeenCalled();
+    expect(sessionCreate).toHaveBeenCalled();
+    expect(auditCreate).toHaveBeenCalledWith({
+      data: { userId: user.id, action: 'MFA_LOGIN_VERIFIED', ipAddress: '203.0.113.10', userAgent: 'Test browser' },
+    });
   });
 
   it('rejects replayed TOTP steps', async () => {
     process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 9).toString('base64');
     const secret = 'JBSWY3DPEHPK3PXP';
     const user = { id: 'admin-3', phone: null, username: 'admin3', name: 'Admin 3', role: Role.ADMIN, status: UserStatus.ACTIVE };
-    const jwt = { verifyAsync: jest.fn().mockResolvedValue({ sub: user.id, purpose: 'admin_mfa_challenge' }) } as unknown as JwtService;
-    const service = new AuthService(jwt, {
+    const encryptor = new AuthService({} as JwtService, {} as PrismaService, {} as GoogleIdentityService);
+    const encrypted = (encryptor as any).encryptMfaSecret(secret) as string;
+    const prisma = {
       user: { findUnique: jest.fn().mockResolvedValue(user) },
       adminMfa: {
-        findUnique: jest.fn().mockImplementation(async () => ({
-          id: 'mfa-2', userId: user.id, secretEncrypted: (service as any).encryptMfaSecret(secret),
-          enabledAt: new Date(),
-        })),
+        findUnique: jest.fn().mockResolvedValue({ id: 'mfa-2', userId: user.id, secretEncrypted: encrypted, enabledAt: new Date() }),
         updateMany: jest.fn().mockResolvedValue({ count: 0 }),
       },
       adminMfaRecoveryCode: { findFirst: jest.fn().mockResolvedValue(null) },
-    } as unknown as PrismaService, {} as GoogleIdentityService);
+    } as unknown as PrismaService;
+    const jwt = { verifyAsync: jest.fn().mockResolvedValue({ sub: user.id, purpose: 'admin_mfa_challenge' }) } as unknown as JwtService;
+    const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
 
-    await expect(service.verifyMfaChallenge('challenge-token', totp(secret)))
-      .rejects.toThrow('Code MFA invalide');
+    await expect(service.verifyMfaChallenge('challenge-token', totp(secret))).rejects.toThrow('Code MFA invalide');
   });
 });
