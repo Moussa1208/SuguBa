@@ -12,6 +12,7 @@ export class PaymentReconciliationController {
  constructor(private readonly reconciliation:PaymentReconciliationService){}
  private assertAdmin(user:RequestUser){if(user.role!==Role.ADMIN)throw new ForbiddenException('Accès réservé aux administrateurs.');}
  @Get() list(@CurrentUser() user:RequestUser){this.assertAdmin(user);return this.reconciliation.list();}
+ @Get(':id/candidates') candidates(@CurrentUser() user:RequestUser,@Param('id') id:string,@Query('q') q=''){this.assertAdmin(user);return this.reconciliation.candidates(id,q);}
  @Get(':id') async detail(@CurrentUser() user:RequestUser,@Param('id') id:string){this.assertAdmin(user);return this.reconciliation.detail(id);}
  @Post(':id/resolve')
  async resolve(@CurrentUser() user:RequestUser,@Param('id') id:string,@Body() body:{decision:'MATCH'|'REJECT';reason:string;paymentTransactionId?:string}){
