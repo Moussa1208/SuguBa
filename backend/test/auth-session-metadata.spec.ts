@@ -1,0 +1,86 @@
+import { Role, UserStatus } from '@prisma/client';
+import * as bcrypt from 'bcryptjs';
+import { AuthService } from '../src/auth/auth.service';
+import { PrismaService } from '../src/prisma/prisma.service';
+import { GoogleIdentityService } from '../src/auth/google-identity.service';
+import { JwtService } from '@nestjs/jwt';
+
+describe('AuthService admin session metadata', () => {
+  it('stores the IP address and user agent when an administrator signs in', async () => {
+    const passwordHash = await bcrypt.hash('StrongPassword123', 4);
+    const user = {
+      id: 'admin-id',
+      phone: null,
+      username: 'admin',
+      name: 'Administrator',
+      role: Role.ADMIN,
+      status: UserStatus.ACTIVE,
+      passwordHash,
+    };
+    const adminSessionCreate = jest.fn().mockResolvedValue({ id: 'session-id' });
+    const prisma = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([user]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          isSuperAdmin: false,
+          accessRole: { permissions: [] },
+          permissionOverrides: [],
+        }),
+      },
+      adminSession: { create: adminSessionCreate },
+    } as unknown as PrismaService;
+    const jwt = { sign: jest.fn().mockReturnValue('signed-token') } as unknown as JwtService;
+    const googleIdentity = {} as GoogleIdentityService;
+    const service = new AuthService(jwt, prisma, googleIdentity);
+
+    await service.login(
+      { identifier: 'admin', password: 'StrongPassword123' },
+      { ipAddress: '203.0.113.10', userAgent: 'SuguBa test browser' },
+    );
+
+    expect(adminSessionCreate).toHaveBeenCalledWith({
+      data: {
+        userId: 'admin-id',
+        expiresAt: expect.any(Date),
+        ipAddress: '203.0.113.10',
+        userAgent: 'SuguBa test browser',
+      },
+      select: { id: true },
+    });
+  });
+
+  it('limits stored user-agent metadata to 512 characters', async () => {
+    const passwordHash = await bcrypt.hash('StrongPassword123', 4);
+    const user = {
+      id: 'admin-id',
+      phone: null,
+      username: 'admin',
+      name: 'Administrator',
+      role: Role.ADMIN,
+      status: UserStatus.ACTIVE,
+      passwordHash,
+    };
+    const adminSessionCreate = jest.fn().mockResolvedValue({ id: 'session-id' });
+    const prisma = {
+      user: {
+        findMany: jest.fn().mockResolvedValue([user]),
+        findUniqueOrThrow: jest.fn().mockResolvedValue({
+          isSuperAdmin: false,
+          accessRole: { permissions: [] },
+          permissionOverrides: [],
+        }),
+      },
+      adminSession: { create: adminSessionCreate },
+    } as unknown as PrismaService;
+    const jwt = { sign: jest.fn().mockReturnValue('signed-token') } as unknown as JwtService;
+    const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
+    const longUserAgent = 'a'.repeat(600);
+
+    await service.login(
+      { identifier: 'admin', password: 'StrongPassword123' },
+      { ipAddress: '203.0.113.10', userAgent: longUserAgent },
+    );
+
+    expect(adminSessionCreate.mock.calls[0][0].data.userAgent).toHaveLength(512);
+  });
+});
