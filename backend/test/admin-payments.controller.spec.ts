@@ -8,7 +8,7 @@ describe('AdminPaymentsController provider supervision', () => {
   };
   const payments: any = {};
   const controller = new AdminPaymentsController(payments, prisma, []);
-  const admin = { id: 'admin-1', role: Role.ADMIN } as any;
+  const admin = { id: 'admin-1', role: Role.ADMIN, permissions: ['finance.payments.view'] } as any;
 
   beforeEach(() => jest.clearAllMocks());
 
