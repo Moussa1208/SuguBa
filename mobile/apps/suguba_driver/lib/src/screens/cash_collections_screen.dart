@@ -137,7 +137,7 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
       IconButton(tooltip: 'Actualiser', onPressed: _loading ? null : _load, icon: const Icon(Icons.refresh)),
     ]),
     body: RefreshIndicator(onRefresh: _load, child: _loading && _items.isEmpty
-      ? const ListView(children: [SizedBox(height: 220, child: Center(child: CircularProgressIndicator()))])
+      ? ListView(children: [SizedBox(height: 220, child: Center(child: CircularProgressIndicator()))])
       : _error != null && _items.isEmpty
         ? ListView(padding: const EdgeInsets.all(20), children: [
             const Icon(Icons.cloud_off_outlined, size: 42), const SizedBox(height: 12),
@@ -145,7 +145,7 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
             Center(child: TextButton.icon(onPressed: _load, icon: const Icon(Icons.refresh), label: const Text('Réessayer'))),
           ])
         : _items.isEmpty
-          ? const ListView(padding: EdgeInsets.all(24), children: [
+          ? ListView(padding: EdgeInsets.all(24), children: [
               Icon(Icons.payments_outlined, size: 48),
               Text('Aucune collecte COD ne vous est affectée pour le moment.', textAlign: TextAlign.center),
             ])
