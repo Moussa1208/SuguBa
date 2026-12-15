@@ -943,6 +943,8 @@ function App() {
             search={search}
             canCreate={currentUser.isSuperAdmin}
             canManage={currentUser.isSuperAdmin}
+            canManagePermissions={currentUser.isSuperAdmin || currentUser.permissions.includes('users.manage_permissions')}
+            onManagePermissions={(user) => void openUserPermissions(user)}
             onRoleChange={(value) => { setUserRoleFilter(value); setUserPage(1); }}
             onStatusChange={(value) => { setUserStatusFilter(value); setUserPage(1); }}
             onView={(user) => {
