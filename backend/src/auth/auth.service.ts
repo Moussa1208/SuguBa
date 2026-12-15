@@ -2,7 +2,7 @@ import { ConflictException, Injectable, Logger, NotFoundException, UnauthorizedE
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
-import { randomUUID } from 'crypto';
+import { createHash, randomBytes, randomUUID } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
