@@ -5,7 +5,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { loginSchema, LoginInput } from '../common/validation/schemas';
+import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema } from '../common/validation/schemas';
 import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema, merchantRegistrationSchema, MerchantRegistrationInput } from '../common/validation/schemas';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
