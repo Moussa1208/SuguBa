@@ -106,7 +106,7 @@ function App() {
   const [notice, setNotice] = useState('');
   const [search, setSearch] = useState('');
   const [login, setLogin] = useState({ identifier: '', password: '' });
-  const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset'>(() =>
+  const [authMode, setAuthMode] = useState<'login' | 'forgot' | 'reset' | 'mfa-verify' | 'mfa-setup' | 'mfa-recovery'>(() =>
     new URLSearchParams(window.location.search).has('resetToken') ? 'reset' : 'login',
   );
   const [resetToken] = useState(() => new URLSearchParams(window.location.search).get('resetToken') ?? '');
@@ -115,6 +115,12 @@ function App() {
   const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [authNotice, setAuthNotice] = useState('');
   const [authSubmitting, setAuthSubmitting] = useState(false);
+  const [mfaToken, setMfaToken] = useState('');
+  const [mfaCode, setMfaCode] = useState('');
+  const [mfaSecret, setMfaSecret] = useState('');
+  const [mfaOtpauthUrl, setMfaOtpauthUrl] = useState('');
+  const [mfaRecoveryCodes, setMfaRecoveryCodes] = useState<string[]>([]);
+  const [mfaAccessToken, setMfaAccessToken] = useState('');
   const [shops, setShops] = useState<Shop[]>([]);
   const [products, setProducts] = useState<Product[]>([]);
   const [categories, setCategories] = useState<Category[]>([]);
@@ -277,15 +283,41 @@ function App() {
     setLoading(true);
     setError('');
     try {
-      const result = await apiRequest<{ access_token: string }>(
+      const result = await apiRequest<{
+        access_token?: string;
+        mfaRequired?: boolean;
+        mfaSetupRequired?: boolean;
+        challengeToken?: string;
+        setupToken?: string;
+      }>(
         '/auth/login',
         jsonOptions('POST', {
           identifier: login.identifier.trim(),
           password: login.password,
         }),
       );
-      localStorage.setItem('suguba-admin-token', result.access_token);
-      await loadProfile(result.access_token);
+      if (result.access_token) {
+        localStorage.setItem('suguba-admin-token', result.access_token);
+        await loadProfile(result.access_token);
+      } else if (result.mfaRequired && result.challengeToken) {
+        setMfaToken(result.challengeToken);
+        setMfaCode('');
+        setAuthMode('mfa-verify');
+        setLoading(false);
+      } else if (result.mfaSetupRequired && result.setupToken) {
+        setMfaToken(result.setupToken);
+        const setup = await apiRequest<{ secret: string; otpauthUrl: string }>(
+          '/auth/mfa/setup',
+          jsonOptions('POST', { setupToken: result.setupToken }),
+        );
+        setMfaSecret(setup.secret);
+        setMfaOtpauthUrl(setup.otpauthUrl);
+        setMfaCode('');
+        setAuthMode('mfa-setup');
+        setLoading(false);
+      } else {
+        throw new Error('Réponse d’authentification inattendue.');
+      }
     } catch (reason) {
       showError(reason);
       setLoading(false);
@@ -339,6 +371,51 @@ function App() {
     } finally {
       setAuthSubmitting(false);
     }
+  };
+
+  const submitMfaVerification = async (event: FormEvent) => {
+    event.preventDefault();
+    setAuthSubmitting(true);
+    setError('');
+    try {
+      const result = await apiRequest<{ access_token: string }>(
+        '/auth/mfa/verify',
+        jsonOptions('POST', { challengeToken: mfaToken, code: mfaCode.trim() }),
+      );
+      localStorage.setItem('suguba-admin-token', result.access_token);
+      await loadProfile(result.access_token);
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const submitMfaSetup = async (event: FormEvent) => {
+    event.preventDefault();
+    setAuthSubmitting(true);
+    setError('');
+    try {
+      const result = await apiRequest<{ access_token: string; recoveryCodes: string[] }>(
+        '/auth/mfa/enable',
+        jsonOptions('POST', { setupToken: mfaToken, code: mfaCode.trim() }),
+      );
+      setMfaAccessToken(result.access_token);
+      setMfaRecoveryCodes(result.recoveryCodes);
+      setAuthMode('mfa-recovery');
+      setMfaCode('');
+    } catch (reason) {
+      showError(reason);
+    } finally {
+      setAuthSubmitting(false);
+    }
+  };
+
+  const finishMfaSetup = async () => {
+    if (!mfaAccessToken) return;
+    localStorage.setItem('suguba-admin-token', mfaAccessToken);
+    setMfaRecoveryCodes([]);
+    await loadProfile(mfaAccessToken);
   };
 
   const refresh = async (message: string) => {
@@ -587,12 +664,16 @@ function App() {
       ? submitLogin
       : authMode === 'forgot'
         ? submitForgotPassword
-        : submitResetPassword;
+        : authMode === 'reset'
+          ? submitResetPassword
+          : authMode === 'mfa-verify'
+            ? submitMfaVerification
+            : submitMfaSetup;
     return (
       <div className="auth-shell">
         <form className="auth-panel auth-form" onSubmit={submitAuth}>
           <Brand />
-          <h2>{authMode === 'login' ? 'Connexion administration' : authMode === 'forgot' ? 'Mot de passe oublié' : 'Créer un nouveau mot de passe'}</h2>
+          <h2>{authMode === 'login' ? 'Connexion administration' : authMode === 'forgot' ? 'Mot de passe oublié' : authMode === 'reset' ? 'Créer un nouveau mot de passe' : authMode === 'mfa-verify' ? 'Vérification de sécurité' : authMode === 'mfa-setup' ? 'Activer la double authentification' : 'Codes de récupération'}</h2>
           {authMode === 'login' && (
             <>
               <label>
@@ -640,11 +721,46 @@ function App() {
               </label>
             </>
           )}
+          {authMode === 'mfa-verify' && (
+            <>
+              <p className="helper-text">Ouvrez votre application d’authentification et saisissez le code à 6 chiffres. Vous pouvez aussi utiliser un code de récupération à usage unique.</p>
+              <label>
+                Code d’authentification ou de récupération
+                <input inputMode="text" autoComplete="one-time-code" maxLength={20} value={mfaCode} onChange={(event) => setMfaCode(event.target.value)} required autoFocus />
+              </label>
+            </>
+          )}
+          {authMode === 'mfa-setup' && (
+            <>
+              <p className="helper-text">Votre compte administrateur doit être protégé par une application TOTP compatible, comme Google Authenticator ou Microsoft Authenticator.</p>
+              <div className="mfa-secret-panel">
+                <span>Clé secrète à saisir dans votre application</span>
+                <strong>{mfaSecret}</strong>
+              </div>
+              <details>
+                <summary>Afficher le lien de configuration</summary>
+                <code className="mfa-otpauth">{mfaOtpauthUrl}</code>
+              </details>
+              <label>
+                Code à 6 chiffres affiché par l’application
+                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaCode} onChange={(event) => setMfaCode(event.target.value.replace(/\\D/g, '').slice(0, 6))} required autoFocus />
+              </label>
+            </>
+          )}
+          {authMode === 'mfa-recovery' && (
+            <>
+              <p className="helper-text">MFA activée. Conservez ces codes dans un endroit sûr. Chaque code ne peut être utilisé qu’une seule fois. Ils ne seront plus affichés après cette étape.</p>
+              <div className="mfa-recovery-grid">{mfaRecoveryCodes.map((code) => <code key={code}>{code}</code>)}</div>
+              <button type="button" className="primary-btn" onClick={() => void finishMfaSetup()}>J’ai enregistré mes codes — continuer</button>
+            </>
+          )}
           {authNotice && <div className="success-box" role="status">{authNotice}</div>}
           {error && <div className="error-box" role="alert">{error}</div>}
-          <button className="primary-btn" disabled={authSubmitting || (authMode === 'reset' && !resetToken)}>
-            {authSubmitting ? 'Veuillez patienter…' : authMode === 'login' ? 'Se connecter' : authMode === 'forgot' ? 'Envoyer le lien' : 'Modifier le mot de passe'}
-          </button>
+          {authMode !== 'mfa-recovery' && (
+            <button className="primary-btn" disabled={authSubmitting || (authMode === 'reset' && !resetToken) || ((authMode === 'mfa-verify' || authMode === 'mfa-setup') && !mfaCode.trim())}>
+              {authSubmitting ? 'Veuillez patienter…' : authMode === 'login' ? 'Se connecter' : authMode === 'forgot' ? 'Envoyer le lien' : authMode === 'reset' ? 'Modifier le mot de passe' : authMode === 'mfa-verify' ? 'Vérifier le code' : 'Activer la MFA'}
+            </button>
+          )}
           {authMode === 'login' ? (
             <button type="button" className="ghost-btn" onClick={() => {
               setRecoveryEmail(login.identifier.includes('@') ? login.identifier.trim() : '');
@@ -652,13 +768,16 @@ function App() {
               setError('');
               setAuthMode('forgot');
             }}>Mot de passe oublié ?</button>
-          ) : (
+          ) : authMode !== 'mfa-recovery' ? (
             <button type="button" className="ghost-btn" onClick={() => {
               setAuthMode('login');
               setAuthNotice('');
               setError('');
+              setMfaToken('');
+              setMfaCode('');
+              setMfaSecret('');
             }}>Retour à la connexion</button>
-          )}
+          ) : null}
         </form>
       </div>
     );
