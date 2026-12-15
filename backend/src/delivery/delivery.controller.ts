@@ -66,6 +66,17 @@ export class DeliveryController {
     return this.deliveryService.reconcileCashCollections(user, filters);
   }
 
+  @Get('cash-collections/mine')
+  listMyCashCollections(
+    @CurrentUser() user: RequestUser,
+    @Query(new ZodValidationPipe(z.object({
+      page: z.coerce.number().int().positive().max(100000).default(1),
+      limit: z.coerce.number().int().positive().max(100).default(20),
+    }))) filters: { page: number; limit: number },
+  ) {
+    return this.deliveryService.listMyCashCollections(user, filters.page, filters.limit);
+  }
+
   @Post('cash-collections/:id/review-notes')
   addCashCollectionReviewNote(
     @CurrentUser() user: RequestUser,
