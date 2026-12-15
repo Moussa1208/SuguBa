@@ -122,6 +122,26 @@ export class PaymentReconciliationService {
   },include:{createdBy:{select:{id:true,name:true}}}});
   return batch;
  }
+ async candidates(lineId:string,search:string){
+  const line=await this.prisma.paymentReconciliationLine.findUnique({where:{id:lineId},include:{batch:true}});
+  if(!line)throw new NotFoundException('Ligne de rapprochement introuvable.');
+  if(line.status===ReconciliationLineStatus.MATCHED)throw new ConflictException('Cette ligne est déjà rapprochée.');
+  const term=search.trim();
+  if(term.length<3)throw new BadRequestException('Saisissez au moins 3 caractères pour rechercher une transaction.');
+  const payments=await this.prisma.paymentTransaction.findMany({
+   where:{provider:line.batch.provider,status:PaymentTransactionStatus.PAID,currency:line.currency,amount:line.amount,
+    OR:[{id:term},{externalTransactionId:{contains:term,mode:'insensitive'}},{providerReference:{contains:term,mode:'insensitive'}}],
+    reconciliationLines:{none:{id:{not:line.id}}}
+   },
+   select:{id:true,provider:true,status:true,amount:true,currency:true,externalTransactionId:true,providerReference:true,paidAt:true,createdAt:true,order:{select:{id:true}}},
+   orderBy:{paidAt:'desc'},take:10
+  });
+  return payments.filter(payment=>
+   (!line.externalTransactionId||line.externalTransactionId===payment.externalTransactionId)&&
+   (!line.providerReference||line.providerReference===payment.providerReference)
+  );
+ }
+
  async resolveLine(lineId:string,input:{decision:'MATCH'|'REJECT';reason:string;paymentTransactionId?:string},actor:RequestUser){
   const reason=input.reason?.trim();
   if(!reason||reason.length<8||reason.length>1000)throw new BadRequestException('La justification doit contenir entre 8 et 1 000 caractères.');
