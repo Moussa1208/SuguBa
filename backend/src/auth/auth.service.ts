@@ -308,6 +308,9 @@ export class AuthService {
 
     try {
       const resetUrl = new URL(resetBaseUrl);
+      if (resetUrl.protocol !== 'https:' && resetUrl.hostname !== 'localhost') {
+        throw new Error('PASSWORD_RESET_URL doit utiliser HTTPS (sauf en local).');
+      }
       resetUrl.searchParams.set('resetToken', rawToken);
       const response = await fetch('https://api.resend.com/emails', {
         method: 'POST',
