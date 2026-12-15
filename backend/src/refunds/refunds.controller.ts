@@ -43,9 +43,7 @@ export class RefundsController {
     @Body() dto: CreateCodRefundDto,
     @CurrentUser() user: RequestUser,
   ) {
-    if (user.role !== Role.ADMIN && !user.isSuperAdmin) {
-      throw new ForbiddenException('Les remboursements sont réservés aux administrateurs.');
-    }
+    if (!hasPermission(user, PERMISSIONS.finance.refunds_create)) throw new ForbiddenException('Permission finance.refunds.create requise.');
     return this.refunds.refundCod({ ...dto, orderId, requestedById: user.id });
   }
 
