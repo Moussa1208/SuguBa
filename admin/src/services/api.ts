@@ -19,7 +19,7 @@ export async function apiRequest<T>(
     ...options,
     headers: {
       ...(options.body ? { 'Content-Type': 'application/json' } : {}),
-      ...(!isLogin ? { Authorization: `Bearer ${getToken()}` } : {}),
+      ...(!isPublicAuthRequest ? { Authorization: `Bearer ${getToken()}` } : {}),
       ...options.headers,
     },
   });
