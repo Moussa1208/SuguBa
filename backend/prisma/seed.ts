@@ -23,6 +23,20 @@ async function main() {
   if (process.env.ALLOW_DEMO_SEED !== 'true') {
     throw new Error('Définissez explicitement ALLOW_DEMO_SEED=true pour autoriser les données de démonstration.');
   }
+  const databaseUrl = process.env.DATABASE_URL;
+  const expectedDatabase = process.env.SEED_DATABASE_NAME;
+  if (!databaseUrl || !expectedDatabase) {
+    throw new Error('DATABASE_URL et SEED_DATABASE_NAME sont obligatoires pour sécuriser la base cible du seed.');
+  }
+  let actualDatabase: string;
+  try {
+    actualDatabase = decodeURIComponent(new URL(databaseUrl).pathname.replace(/^\\//, ''));
+  } catch {
+    throw new Error('DATABASE_URL est invalide.');
+  }
+  if (actualDatabase !== expectedDatabase || !/^(suguba_recette|suguba_test)$/.test(actualDatabase)) {
+    throw new Error(`Seed refusé : base cible « ${actualDatabase} » non autorisée. Utilisez suguba_recette ou suguba_test et confirmez-la avec SEED_DATABASE_NAME.`);
+  }
   const seedPassword = process.env.SEED_PASSWORD;
   if (!seedPassword || seedPassword.length < 12) {
     throw new Error('SEED_PASSWORD est obligatoire et doit contenir au moins 12 caractères.');
