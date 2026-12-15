@@ -1634,6 +1634,7 @@ model AdminSession {
   createdAt DateTime @default(now())
   expiresAt DateTime
   revokedAt DateTime?
+  mfaVerifiedAt DateTime?
   userAgent String?
   ipAddress String?
   user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
