@@ -115,7 +115,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(wrongProvider) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects a transaction when the operator transaction ID contradicts the imported line', async () => {
@@ -123,7 +123,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(contradictoryId) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects a transaction when the provider reference contradicts the imported line', async () => {
@@ -131,7 +131,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(contradictoryReference) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects a line that has already been reconciled', async () => {
@@ -159,7 +159,7 @@ describe('Payment reconciliation manual resolution', () => {
     });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
     expect(tx.paymentReconciliationDecision.create).not.toHaveBeenCalled();
   });
 
@@ -168,7 +168,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(wrongCurrency) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 
   it('rejects a transaction that is not marked as paid', async () => {
@@ -176,7 +176,7 @@ describe('Payment reconciliation manual resolution', () => {
     const { tx, service } = setup({ paymentTransaction: { findUnique: jest.fn().mockResolvedValue(unpaid) } });
 
     await expect(service.resolveLine('line-1', match(), actor)).rejects.toBeInstanceOf(ConflictException);
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
   });
 
   it('records a rejection decision without changing the imported line or batch totals', async () => {
@@ -188,7 +188,7 @@ describe('Payment reconciliation manual resolution', () => {
     }, actor)).resolves.toEqual({ id: 'decision-1' });
 
     expect(tx.paymentTransaction.findUnique).not.toHaveBeenCalled();
-    expect(tx.paymentReconciliationLine.update).not.toHaveBeenCalled();
+    expect(tx.paymentReconciliationLine.updateMany).not.toHaveBeenCalled();
     expect(tx.paymentReconciliationBatch.update).not.toHaveBeenCalled();
     expect(tx.paymentReconciliationDecision.create).toHaveBeenCalledWith({
       data: expect.objectContaining({
