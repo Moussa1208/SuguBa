@@ -272,13 +272,14 @@ export class AuthService {
       throw new UnauthorizedException('La configuration MFA a expiré. Recommencez.');
     }
     const secret = this.decryptMfaSecret(mfa.pendingSecretEncrypted);
-    if (!this.verifyTotp(secret, code)) throw new UnauthorizedException('Code de vérification incorrect.');
+    const setupStep = this.findTotpCounter(secret, code);
+    if (setupStep === null) throw new UnauthorizedException('Code de vérification incorrect.');
 
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(5).toString('hex').toUpperCase());
     await this.prisma.$transaction(async (tx) => {
       await tx.adminMfa.update({
         where: { userId: user.id },
-        data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: new Date() },
+        data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: new Date(), lastUsedStep: BigInt(setupStep) },
       });
       await tx.adminMfaRecoveryCode.deleteMany({ where: { mfaId: mfa.id } });
       await tx.adminMfaRecoveryCode.createMany({
@@ -294,7 +295,15 @@ export class AuthService {
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
     if (!mfa?.enabledAt || !mfa.secretEncrypted) throw new UnauthorizedException('MFA non configurée pour ce compte.');
     const secret = this.decryptMfaSecret(mfa.secretEncrypted);
-    let valid = this.verifyTotp(secret, code);
+    const totpStep = this.findTotpCounter(secret, code);
+    let valid = false;
+    if (totpStep !== null) {
+      const claimedStep = await this.prisma.adminMfa.updateMany({
+        where: { id: mfa.id, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: BigInt(totpStep) } }] },
+        data: { lastUsedStep: BigInt(totpStep) },
+      });
+      valid = claimedStep.count === 1;
+    }
     if (!valid) {
       const codeHash = this.hashMfaCode(code.replace(/[^a-zA-Z0-9]/g, '').toUpperCase());
       const recovery = await this.prisma.adminMfaRecoveryCode.findFirst({ where: { mfaId: mfa.id, codeHash, usedAt: null }, select: { id: true } });
@@ -309,16 +318,23 @@ export class AuthService {
 
   async getMfaStatus(requestUser: RequestUser) {
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: requestUser.id }, select: { enabledAt: true, recoveryCodes: { where: { usedAt: null }, select: { id: true } } } });
-    return { enabled: Boolean(mfa?.enabledAt), mandatory: requestUser.role === Role.ADMIN, remainingRecoveryCodes: mfa?.recoveryCodes.length ?? 0 };
+    const sensitivePermissions = new Set(['users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions', 'wallets.approve_payout', 'wallets.manage_payout']);
+    const mandatory = requestUser.role === Role.ADMIN && (Boolean(requestUser.isSuperAdmin) || (requestUser.permissions ?? []).some((permission) => permission.startsWith('finance.') || sensitivePermissions.has(permission)));
+    return { enabled: Boolean(mfa?.enabledAt), mandatory, remainingRecoveryCodes: mfa?.recoveryCodes.length ?? 0 };
   }
 
   async disableMfa(requestUser: RequestUser, password: string, code: string) {
     const user = await this.prisma.user.findUnique({ where: { id: requestUser.id }, select: { id: true, passwordHash: true } });
     if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) throw new UnauthorizedException('Mot de passe incorrect.');
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
-    if (!mfa?.enabledAt || !mfa.secretEncrypted || !this.verifyTotp(this.decryptMfaSecret(mfa.secretEncrypted), code)) {
-      throw new UnauthorizedException('Code MFA invalide ou MFA non activée.');
-    }
+    if (!mfa?.enabledAt || !mfa.secretEncrypted) throw new UnauthorizedException('Code MFA invalide ou MFA non activée.');
+    const disableStep = this.findTotpCounter(this.decryptMfaSecret(mfa.secretEncrypted), code);
+    if (disableStep === null) throw new UnauthorizedException('Code MFA invalide ou MFA non activée.');
+    const claimedStep = await this.prisma.adminMfa.updateMany({
+      where: { id: mfa.id, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: BigInt(disableStep) } }] },
+      data: { lastUsedStep: BigInt(disableStep) },
+    });
+    if (claimedStep.count !== 1) throw new UnauthorizedException('Ce code MFA a déjà été utilisé.');
     await this.prisma.adminMfa.delete({ where: { userId: user.id } });
     await this.prisma.adminSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
     return { message: 'MFA désactivée. Toutes les sessions ont été révoquées ; reconnectez-vous.' };
@@ -397,9 +413,9 @@ export class AuthService {
       const index = digest[digest.length - 1] & 0x0f;
       const binary = ((digest[index] & 0x7f) << 24) | ((digest[index + 1] & 0xff) << 16) | ((digest[index + 2] & 0xff) << 8) | (digest[index + 3] & 0xff);
       const expected = String(binary % 1_000_000).padStart(6, '0');
-      if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return true;
+      if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return counter + offset;
     }
-    return false;
+    return null;
   }
 
   private hashMfaCode(code: string): string {
