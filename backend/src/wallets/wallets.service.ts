@@ -202,12 +202,30 @@ export class WalletsService {
         throw new ConflictException('La décision finale doit être prise par un administrateur différent de celui qui a examiné le reversement.');
       }
       if (succeeded) {
-        const updated = await tx.merchantPayout.update({
-          where: { id: payoutId },
+        const journalId = randomUUID();
+        for (const entry of [
+          { account: LedgerAccount.PAYOUT_CLEARING, direction: LedgerDirection.DEBIT, suffix: 'clearing-settlement' },
+          { account: LedgerAccount.CASH_BANK, direction: LedgerDirection.CREDIT, suffix: 'cash-bank-settlement' },
+        ]) {
+          await tx.ledgerEntry.create({
+            data: {
+              journalId, walletId: payout.walletId, shopId: payout.shopId,
+              merchantPayoutId: payout.id, type: LedgerEntryType.MERCHANT_PAYOUT,
+              account: entry.account, direction: entry.direction,
+              amount: payout.amount, currency: payout.currency,
+              idempotencyKey: `payout:${payout.id}:${entry.suffix}`,
+              metadata: { settlement: 'MANUAL_ADMIN_CONFIRMED' },
+            },
+          });
+        }
+        const changed = await tx.merchantPayout.updateMany({
+          where: { id: payoutId, status: MerchantPayoutStatus.REQUESTED },
           data: { status: MerchantPayoutStatus.SUCCEEDED, processedAt: new Date() },
         });
+        if (changed.count !== 1) throw new ConflictException('Le reversement a déjà été traité.');
+        const updated = await tx.merchantPayout.findUnique({ where: { id: payoutId } });
         await tx.merchantPayoutAudit.create({ data: { payoutId, actorId, action: 'MANUAL_PAYOUT_SUCCEEDED', reason: normalizedReason } });
-        return updated;
+        return updated!;
       }
 
       const wallet = await tx.merchantWallet.findUniqueOrThrow({ where: { id: payout.walletId } });
