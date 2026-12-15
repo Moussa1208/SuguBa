@@ -285,6 +285,9 @@ export class AuthService {
       await tx.adminMfaRecoveryCode.createMany({
         data: recoveryCodes.map((recoveryCode) => ({ mfaId: mfa.id, codeHash: this.hashMfaCode(recoveryCode) })),
       });
+      await tx.adminSecurityAudit.create({
+        data: { userId: user.id, action: 'MFA_ENABLED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
+      });
     });
     const signedIn = await this.issueSession(user, sessionMetadata);
     return { ...signedIn, recoveryCodes };
@@ -297,6 +300,7 @@ export class AuthService {
     const secret = this.decryptMfaSecret(mfa.secretEncrypted);
     const totpStep = this.findTotpCounter(secret, code);
     let valid = false;
+    let usedRecoveryCode = false;
     if (totpStep !== null) {
       const claimedStep = await this.prisma.adminMfa.updateMany({
         where: { id: mfa.id, OR: [{ lastUsedStep: null }, { lastUsedStep: { lt: BigInt(totpStep) } }] },
@@ -310,9 +314,13 @@ export class AuthService {
       if (recovery) {
         const claimed = await this.prisma.adminMfaRecoveryCode.updateMany({ where: { id: recovery.id, usedAt: null }, data: { usedAt: new Date() } });
         valid = claimed.count === 1;
+        usedRecoveryCode = valid;
       }
     }
     if (!valid) throw new UnauthorizedException('Code MFA invalide.');
+    await this.prisma.adminSecurityAudit.create({
+      data: { userId: user.id, action: usedRecoveryCode ? 'MFA_RECOVERY_CODE_USED' : 'MFA_LOGIN_VERIFIED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
+    });
     return this.issueSession(user, sessionMetadata);
   }
 
@@ -323,7 +331,7 @@ export class AuthService {
     return { enabled: Boolean(mfa?.enabledAt), mandatory, remainingRecoveryCodes: mfa?.recoveryCodes.length ?? 0 };
   }
 
-  async disableMfa(requestUser: RequestUser, password: string, code: string) {
+  async disableMfa(requestUser: RequestUser, password: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
     const user = await this.prisma.user.findUnique({ where: { id: requestUser.id }, select: { id: true, passwordHash: true } });
     if (!user?.passwordHash || !(await bcrypt.compare(password, user.passwordHash))) throw new UnauthorizedException('Mot de passe incorrect.');
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
@@ -335,8 +343,13 @@ export class AuthService {
       data: { lastUsedStep: BigInt(disableStep) },
     });
     if (claimedStep.count !== 1) throw new UnauthorizedException('Ce code MFA a déjà été utilisé.');
-    await this.prisma.adminMfa.delete({ where: { userId: user.id } });
-    await this.prisma.adminSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+    await this.prisma.$transaction(async (tx) => {
+      await tx.adminMfa.delete({ where: { userId: user.id } });
+      await tx.adminSession.updateMany({ where: { userId: user.id, revokedAt: null }, data: { revokedAt: new Date() } });
+      await tx.adminSecurityAudit.create({
+        data: { userId: user.id, action: 'MFA_DISABLED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
+      });
+    });
     return { message: 'MFA désactivée. Toutes les sessions ont été révoquées ; reconnectez-vous.' };
   }
 
