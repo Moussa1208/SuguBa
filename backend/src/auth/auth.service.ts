@@ -402,18 +402,19 @@ export class AuthService {
     return Buffer.from(bytes);
   }
 
-  private verifyTotp(secret: string, code: string): boolean {
-    if (!/^\d{6}$/.test(code)) return false;
+  private findTotpCounter(secret: string, code: string): number | null {
+    if (!/^\d{6}$/.test(code)) return null;
     const key = this.decodeBase32(secret);
     const counter = Math.floor(Date.now() / 30_000);
     for (let offset = -1; offset <= 1; offset += 1) {
+      const step = counter + offset;
       const message = Buffer.alloc(8);
-      message.writeBigUInt64BE(BigInt(counter + offset));
+      message.writeBigUInt64BE(BigInt(step));
       const digest = createHmac('sha1', key).update(message).digest();
       const index = digest[digest.length - 1] & 0x0f;
       const binary = ((digest[index] & 0x7f) << 24) | ((digest[index + 1] & 0xff) << 16) | ((digest[index + 2] & 0xff) << 8) | (digest[index + 3] & 0xff);
       const expected = String(binary % 1_000_000).padStart(6, '0');
-      if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return counter + offset;
+      if (timingSafeEqual(Buffer.from(expected), Buffer.from(code))) return step;
     }
     return null;
   }
