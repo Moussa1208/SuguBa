@@ -1,5 +1,5 @@
 import { BadRequestException, Body, Controller, ForbiddenException, Get, Param, Post, Query, UseGuards } from '@nestjs/common';
-import { Role } from '@prisma/client';
+import { hasPermission, PERMISSIONS } from '../lib/permissions';
 import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
@@ -35,8 +35,8 @@ export class ReportingController {
     return this.reports.merchantSalesSummary(shopId);
   }
 
-  private assertAdmin(user: RequestUser) {
-    if (user.role !== Role.ADMIN) throw new ForbiddenException('Accès réservé aux administrateurs.');
+  private assertFinance(user: RequestUser, permission: string) {
+    if (!hasPermission(user, permission)) throw new ForbiddenException(`Permission requise: ${permission}`);
   }
 
   private pagination(page?: string, limit?: string) {
@@ -50,7 +50,7 @@ export class ReportingController {
 
   @Get('admin/finance/summary')
   async adminSummary(@CurrentUser() user: RequestUser, @Query('days') days = '365') {
-    this.assertAdmin(user);
+    this.assertFinance(user, PERMISSIONS.finance.reporting_view);
     const parsed = Number(days);
     if (!Number.isInteger(parsed) || parsed < 1 || parsed > 3650) throw new BadRequestException('Période invalide.');
     return this.reports.adminFinanceSummary(parsed);
