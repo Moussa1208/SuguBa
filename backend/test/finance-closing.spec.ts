@@ -1,4 +1,3 @@
-import { BadRequestException } from '@nestjs/common';
 import { FinancePeriodStatus } from '@prisma/client';
 import { FinanceClosingService } from '../src/finance-closing/finance-closing.service';
 
