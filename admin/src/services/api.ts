@@ -14,7 +14,7 @@ export async function apiRequest<T>(
   path: string,
   options: RequestInit = {},
 ): Promise<T> {
-  const isPublicAuthRequest = ['/auth/login', '/auth/password/forgot', '/auth/password/reset'].includes(path);
+  const isPublicAuthRequest = ['/auth/login', '/auth/password/forgot', '/auth/password/reset', '/auth/mfa/setup', '/auth/mfa/enable', '/auth/mfa/verify'].includes(path);
   const response = await fetch(`${API_BASE}${path}`, {
     ...options,
     headers: {
