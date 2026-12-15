@@ -773,3 +773,55 @@ describe('COD cash collection driver queries', () => {
     expect(prisma.cashCollection.findMany).not.toHaveBeenCalled();
   });
 });
+
+
+describe('COD cash collection reconciliation integrity', () => {
+  const admin = { id: 'admin-1', phone: null, role: Role.ADMIN };
+
+  it('flags balanced but unexpected ledger lines instead of accepting totals alone', async () => {
+    const collection = {
+      id: 'collection-1',
+      orderId: 'order-1',
+      status: 'REMITTED',
+      createdAt: new Date('2026-12-01T10:00:00.000Z'),
+      currency: 'XOF',
+      expectedAmount: new Prisma.Decimal(5000),
+      collectedAmount: new Prisma.Decimal(5000),
+      remittedAmount: new Prisma.Decimal(5000),
+      adjustments: [],
+      order: {
+        status: 'DELIVERED',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        totalAmount: new Prisma.Decimal(5000),
+        paidAt: new Date('2026-12-01T11:00:00.000Z'),
+        shop: { name: 'Boutique test' },
+        commission: {
+          netMerchantAmount: new Prisma.Decimal(4000),
+          netPlatformAmount: new Prisma.Decimal(1000),
+        },
+      },
+      driver: { id: 'driver-1', name: 'Livreur test' },
+      ledgerEntries: [
+        { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'DRIVER_CASH_HELD', direction: 'DEBIT', amount: new Prisma.Decimal(5000), currency: 'XOF' },
+        { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'MERCHANT_PENDING', direction: 'CREDIT', amount: new Prisma.Decimal(4000), currency: 'XOF' },
+        { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'PLATFORM_PENDING', direction: 'CREDIT', amount: new Prisma.Decimal(1000), currency: 'XOF' },
+        { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'PAYMENT_FEES', direction: 'DEBIT', amount: new Prisma.Decimal(500), currency: 'XOF' },
+        { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'CASH_BANK', direction: 'CREDIT', amount: new Prisma.Decimal(500), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'CASH_BANK', direction: 'DEBIT', amount: new Prisma.Decimal(5000), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'DRIVER_CASH_HELD', direction: 'CREDIT', amount: new Prisma.Decimal(5000), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_PENDING', direction: 'DEBIT', amount: new Prisma.Decimal(4000), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_AVAILABLE', direction: 'CREDIT', amount: new Prisma.Decimal(4000), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_PENDING', direction: 'DEBIT', amount: new Prisma.Decimal(1000), currency: 'XOF' },
+        { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_EARNED', direction: 'CREDIT', amount: new Prisma.Decimal(1000), currency: 'XOF' },
+      ],
+    };
+    const prisma = { $transaction: jest.fn().mockResolvedValue([[collection], 1]) };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+
+    const result = await service.reconcileCashCollections(admin, {});
+    expect(result.items[0].isConsistent).toBe(false);
+    expect(result.items[0].findings).toContain(
+      'Écriture de vérification COD incomplète, incorrecte ou déséquilibrée.',
+    );
+  });
+});
