@@ -3,7 +3,7 @@ import { financeApi } from '../../services/finance.api';
 import type { PaymentReconciliationBatch,PaymentReconciliationDetail } from '../../types/finance.types';
 const providers=[{value:'ORANGE_MONEY',label:'Orange Money'},{value:'WAVE',label:'Wave'},{value:'MOOV_MONEY',label:'Moov Money'}];
 const money=(v:number|string)=>`${Number(v).toLocaleString('fr-FR',{maximumFractionDigits:0})} FCFA`;
-const statusLabel:Record<string,string>={MATCHED:'Rapproché',AMOUNT_MISMATCH:'Écart montant / statut',MISSING_INTERNAL:'Absent de SuguBa',DUPLICATE:'Doublon dans le relevé',NOT_SETTLED:'Non finalisé'};
+const statusLabel:Record<string,string>={MATCHED:'Rapproché',AMOUNT_MISMATCH:'Écart montant / statut / référence',MISSING_INTERNAL:'Absent de SuguBa',DUPLICATE:'Doublon dans le relevé',NOT_SETTLED:'Non finalisé'};
 export default function ReconciliationModule(){
  const [provider,setProvider]=useState('ORANGE_MONEY'),[file,setFile]=useState<File|null>(null),[batches,setBatches]=useState<PaymentReconciliationBatch[]>([]),[selected,setSelected]=useState<PaymentReconciliationDetail|null>(null),[loading,setLoading]=useState(false),[busy,setBusy]=useState(false),[error,setError]=useState(''),[notice,setNotice]=useState('');
  const load=async()=>{setLoading(true);try{setBatches(await financeApi.reconciliationBatches());}catch(e){setError(e instanceof Error?e.message:'Chargement des imports impossible.');}finally{setLoading(false);}};
