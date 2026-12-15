@@ -322,7 +322,11 @@ export class AuthService {
         throw new Error('Resend HTTP ' + response.status + ': ' + details);
       }
     } catch (error) {
-      await this.prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      try {
+        await this.prisma.passwordResetToken.deleteMany({ where: { tokenHash } });
+      } catch (cleanupError) {
+        this.logger.error('Impossible de nettoyer le jeton non livré.', cleanupError instanceof Error ? cleanupError.message : String(cleanupError));
+      }
       this.logger.warn('Échec de livraison du lien de réinitialisation pour le compte ' + user.id + '.', error instanceof Error ? error.message : String(error));
     }
 
