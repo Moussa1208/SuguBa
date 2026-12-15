@@ -307,26 +307,45 @@ export class DeliveryService {
       const sum = (entries: typeof collection.ledgerEntries, account: LedgerAccount, direction: LedgerDirection) =>
         entries.filter((entry) => entry.account === account && entry.direction === direction)
           .reduce((totalAmount, entry) => totalAmount + Number(entry.amount), 0);
-      const verifyDebit = sum(verifyEntries, LedgerAccount.DRIVER_CASH_HELD, LedgerDirection.DEBIT);
-      const verifyCredits = sum(verifyEntries, LedgerAccount.MERCHANT_PENDING, LedgerDirection.CREDIT)
-        + sum(verifyEntries, LedgerAccount.PLATFORM_PENDING, LedgerDirection.CREDIT);
+      const hasExactPosting = (
+        entries: typeof collection.ledgerEntries,
+        journalId: string,
+        expectedLines: Array<{ account: LedgerAccount; direction: LedgerDirection; amount: number }>,
+      ) => {
+        const nonZeroLines = expectedLines.filter((line) => line.amount !== 0);
+        if (entries.length !== nonZeroLines.length || entries.some((entry) => entry.journalId !== journalId)) return false;
+        return nonZeroLines.every((line) =>
+          sum(entries, line.account, line.direction) === line.amount,
+        );
+      };
+      const commissionMerchant = Number(collection.order.commission?.netMerchantAmount ?? 0);
+      const commissionPlatform = Number(collection.order.commission?.netPlatformAmount ?? 0);
       if (['VERIFIED', 'REMITTED'].includes(collection.status)) {
         if (!verifyEntries.length) findings.push('Écriture de vérification COD absente.');
-        if (verifyDebit !== expected || verifyCredits !== expected) findings.push('Écriture de vérification COD incomplète ou déséquilibrée.');
+        if (!collection.order.commission) findings.push('Répartition de commission absente.');
+        if (
+          !hasExactPosting(verifyEntries, `cod-verify:${collection.id}`, [
+            { account: LedgerAccount.DRIVER_CASH_HELD, direction: LedgerDirection.DEBIT, amount: expected },
+            { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.CREDIT, amount: commissionMerchant },
+            { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.CREDIT, amount: commissionPlatform },
+          ]) ||
+          commissionMerchant + commissionPlatform !== expected
+        ) {
+          findings.push('Écriture de vérification COD incomplète, incorrecte ou déséquilibrée.');
+        }
       } else if (verifyEntries.length) findings.push('Écriture de vérification présente avant validation administrative.');
 
-      const remitDebit = sum(remitEntries, LedgerAccount.CASH_BANK, LedgerDirection.DEBIT);
-      const remitDriverCredit = sum(remitEntries, LedgerAccount.DRIVER_CASH_HELD, LedgerDirection.CREDIT);
-      const merchantDebit = sum(remitEntries, LedgerAccount.MERCHANT_PENDING, LedgerDirection.DEBIT);
-      const merchantCredit = sum(remitEntries, LedgerAccount.MERCHANT_AVAILABLE, LedgerDirection.CREDIT);
-      const platformDebit = sum(remitEntries, LedgerAccount.PLATFORM_PENDING, LedgerDirection.DEBIT);
-      const platformCredit = sum(remitEntries, LedgerAccount.PLATFORM_EARNED, LedgerDirection.CREDIT);
       if (collection.status === 'REMITTED') {
         if (!remitEntries.length) findings.push('Écriture de remise COD absente.');
-        if (remitDebit !== expected || remitDriverCredit !== expected ||
-          merchantDebit !== merchantCredit || platformDebit !== platformCredit ||
-          merchantCredit + platformCredit !== expected) {
-          findings.push('Écriture de remise COD incomplète ou déséquilibrée.');
+        if (!hasExactPosting(remitEntries, `cod-remit:${collection.id}`, [
+          { account: LedgerAccount.CASH_BANK, direction: LedgerDirection.DEBIT, amount: expected },
+          { account: LedgerAccount.DRIVER_CASH_HELD, direction: LedgerDirection.CREDIT, amount: expected },
+          { account: LedgerAccount.MERCHANT_PENDING, direction: LedgerDirection.DEBIT, amount: commissionMerchant },
+          { account: LedgerAccount.MERCHANT_AVAILABLE, direction: LedgerDirection.CREDIT, amount: commissionMerchant },
+          { account: LedgerAccount.PLATFORM_PENDING, direction: LedgerDirection.DEBIT, amount: commissionPlatform },
+          { account: LedgerAccount.PLATFORM_EARNED, direction: LedgerDirection.CREDIT, amount: commissionPlatform },
+        ])) {
+          findings.push('Écriture de remise COD incomplète, incorrecte ou déséquilibrée.');
         }
       } else if (remitEntries.length) findings.push('Écriture de remise présente avant le statut REMITTED.');
 
