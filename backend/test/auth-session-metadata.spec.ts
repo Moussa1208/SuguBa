@@ -42,6 +42,7 @@ describe('AuthService admin session metadata', () => {
       data: {
         userId: 'admin-id',
         expiresAt: expect.any(Date),
+        mfaVerifiedAt: null,
         ipAddress: '203.0.113.10',
         userAgent: 'SuguBa test browser',
       },
