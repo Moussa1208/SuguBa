@@ -671,7 +671,7 @@ function App() {
             : submitMfaSetup;
     return (
       <div className="auth-shell">
-        <form className="auth-panel auth-form" onSubmit={submitAuth}>
+        <form className="auth-panel auth-form" onSubmit={authMode === 'mfa-recovery' ? (event) => event.preventDefault() : submitAuth}>
           <Brand />
           <h2>{authMode === 'login' ? 'Connexion administration' : authMode === 'forgot' ? 'Mot de passe oublié' : authMode === 'reset' ? 'Créer un nouveau mot de passe' : authMode === 'mfa-verify' ? 'Vérification de sécurité' : authMode === 'mfa-setup' ? 'Activer la double authentification' : 'Codes de récupération'}</h2>
           {authMode === 'login' && (
