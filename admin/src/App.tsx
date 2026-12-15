@@ -743,7 +743,7 @@ function App() {
               </details>
               <label>
                 Code à 6 chiffres affiché par l’application
-                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaCode} onChange={(event) => setMfaCode(event.target.value.replace(/\\D/g, '').slice(0, 6))} required autoFocus />
+                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaCode} onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required autoFocus />
               </label>
             </>
           )}
