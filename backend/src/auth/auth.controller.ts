@@ -5,7 +5,7 @@ import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema } from '../common/validation/schemas';
+import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema, mfaSetupSchema, mfaEnableSchema, mfaVerifySchema, mfaDisableSchema } from '../common/validation/schemas';
 import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema, merchantRegistrationSchema, MerchantRegistrationInput } from '../common/validation/schemas';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -65,6 +65,59 @@ export class AuthController {
   @Throttle({ default: { ttl: 60_000, limit: 5 } })
   resetPassword(@Body(new ZodValidationPipe(passwordResetSchema)) body: { token: string; password: string }) {
     return this.authService.resetPassword(body.token, body.password);
+  }
+
+  @Post('mfa/setup')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  setupMfa(@Body(new ZodValidationPipe(mfaSetupSchema)) body: { setupToken: string }) {
+    return this.authService.setupMfa(body.setupToken);
+  }
+
+  @Post('mfa/enable')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  async enableMfa(
+    @Body(new ZodValidationPipe(mfaEnableSchema)) body: { setupToken: string; code: string },
+    @Req() request: Request,
+  ) {
+    return this.authService.enableMfa(body.setupToken, body.code, {
+      ipAddress: request.ip,
+      userAgent: request.get('user-agent') ?? null,
+    });
+  }
+
+  @Post('mfa/verify')
+  @HttpCode(200)
+  @UseGuards(ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  async verifyMfa(
+    @Body(new ZodValidationPipe(mfaVerifySchema)) body: { challengeToken: string; code: string },
+    @Req() request: Request,
+  ) {
+    return this.authService.verifyMfaChallenge(body.challengeToken, body.code, {
+      ipAddress: request.ip,
+      userAgent: request.get('user-agent') ?? null,
+    });
+  }
+
+  @Get('mfa/status')
+  @UseGuards(JwtAuthGuard)
+  mfaStatus(@CurrentUser() user: RequestUser) {
+    return this.authService.getMfaStatus(user);
+  }
+
+  @Post('mfa/disable')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  disableMfa(
+    @CurrentUser() user: RequestUser,
+    @Body(new ZodValidationPipe(mfaDisableSchema)) body: { password: string; code: string },
+  ) {
+    return this.authService.disableMfa(user, body.password, body.code);
   }
 
   @Get('me')
