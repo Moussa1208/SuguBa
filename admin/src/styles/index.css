@@ -1892,7 +1892,7 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 @media(max-width:600px){.delivery-list-meta{justify-items:start}.delivery-refresh-note{text-align:left}}
 
 
-/* Live driver fleet map */
+/* Interactive live driver fleet map */
 .driver-fleet-map{display:grid;gap:14px;min-width:0}
 .driver-fleet-map-heading{display:flex;align-items:flex-start;justify-content:space-between;gap:14px}
 .driver-fleet-map-heading h3{margin:2px 0 5px;color:var(--sg-ink);font-size:1.02rem}
@@ -1903,21 +1903,35 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .driver-fleet-kpis span{color:var(--sg-muted);font-size:.66rem;line-height:1.4}
 .driver-fleet-map-layout{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(230px,.8fr);gap:13px;min-width:0}
 .driver-fleet-map-frame{position:relative;min-width:0;overflow:hidden;aspect-ratio:1.8;border:1px solid var(--sg-border);border-radius:13px;background:#edf0e9}
-.driver-fleet-map-frame svg{display:block;width:100%;height:100%}
-.driver-fleet-pin{cursor:default}
-.driver-fleet-map-attribution{position:absolute;right:5px;bottom:5px;padding:3px 6px;border-radius:4px;background:#ffffffdf;color:#46534a;font-size:.58rem}
-.driver-fleet-map-empty{position:absolute;inset:0;display:grid;place-items:center;padding:20px;text-align:center;color:#58665b;font-size:.82rem;font-weight:700;background:#f4f5f0bb}
+.driver-fleet-map-frame .driver-fleet-map-canvas{display:block;width:100%;height:100%;touch-action:none;cursor:grab;outline-offset:-4px}
+.driver-fleet-map-frame .driver-fleet-map-canvas:active{cursor:grabbing}
+.driver-fleet-pin{cursor:pointer;outline:none}
+.driver-fleet-pin:focus-visible circle:first-of-type{stroke:#d6a900;stroke-width:5}
+.driver-fleet-map-controls{position:absolute;top:10px;right:10px;z-index:3;display:flex;flex-direction:column;gap:5px;max-width:calc(100% - 20px)}
+.driver-fleet-map-controls button{min-width:36px;min-height:36px;padding:7px 9px;border:1px solid #d9dfd6;border-radius:8px;background:#fff;color:#203d31;font-size:.85rem;font-weight:800;box-shadow:0 2px 8px #14251a20}
+.driver-fleet-map-controls button:hover{background:#f5f7f2}
+.driver-fleet-map-controls button:last-child{font-size:.68rem}
+.driver-fleet-map-popup{position:absolute;left:10px;bottom:32px;z-index:3;display:grid;gap:4px;width:min(270px,calc(100% - 20px));padding:12px 34px 12px 12px;border:1px solid #dce3d9;border-radius:11px;background:#fffffff2;box-shadow:0 5px 20px #14251a24;color:var(--sg-ink)}
+.driver-fleet-map-popup strong{font-size:.82rem;overflow-wrap:anywhere}
+.driver-fleet-map-popup span,.driver-fleet-map-popup small{font-size:.69rem;color:var(--sg-muted);overflow-wrap:anywhere}
+.driver-fleet-map-popup span.available{color:#176b48;font-weight:750}
+.driver-fleet-map-popup span.unavailable{color:#946a2f;font-weight:750}
+.driver-fleet-popup-close{position:absolute;top:5px;right:7px;width:25px;height:25px;border-radius:6px;background:#f1f4ef;color:#425449;font-size:1.1rem}
+.driver-fleet-map-attribution{position:absolute;right:5px;bottom:5px;z-index:2;padding:3px 6px;border-radius:4px;background:#ffffffdf;color:#46534a;font-size:.58rem;pointer-events:none}
+.driver-fleet-map-empty{position:absolute;inset:0;z-index:1;display:grid;place-items:center;padding:20px;text-align:center;color:#58665b;font-size:.82rem;font-weight:700;background:#f4f5f0bb;pointer-events:none}
 .driver-fleet-list{display:grid;align-content:start;gap:7px;min-width:0;max-height:420px;overflow:auto;padding:11px;border:1px solid var(--sg-border);border-radius:12px;background:#fbfcfa}
 .driver-fleet-list-heading{display:flex;justify-content:space-between;align-items:center;padding-bottom:7px;border-bottom:1px solid var(--sg-border);color:var(--sg-ink);font-size:.75rem}
 .driver-fleet-list-heading span{color:var(--sg-muted);font-size:.68rem}
-.driver-fleet-list article{display:grid;grid-template-columns:26px minmax(0,1fr);gap:7px;align-items:center;padding:7px 0;border-bottom:1px solid #edf0eb}
+.driver-fleet-list-item{display:grid;grid-template-columns:26px minmax(0,1fr);gap:7px;align-items:center;width:100%;padding:8px 5px;border:0;border-bottom:1px solid #edf0eb;border-radius:7px;background:transparent;text-align:left;cursor:pointer}
+.driver-fleet-list-item:hover,.driver-fleet-list-item.selected{background:#eef4ed}
+.driver-fleet-list-item:focus-visible{outline:2px solid #b68b32;outline-offset:1px}
 .driver-fleet-number{display:grid;place-items:center;width:24px;height:24px;border-radius:50%;color:#fff;font-size:.65rem;font-weight:800}
 .driver-fleet-number.available{background:#176b48}.driver-fleet-number.unavailable{background:#a97832}
-.driver-fleet-list article>div{display:grid;gap:3px;min-width:0}
-.driver-fleet-list article strong{color:var(--sg-ink);font-size:.7rem;overflow-wrap:anywhere}
-.driver-fleet-list article small{color:var(--sg-muted);font-size:.61rem;line-height:1.4}
-.driver-fleet-state{grid-column:2;justify-self:start;font-size:.61rem;font-weight:700}
+.driver-fleet-list-item-details{display:grid;gap:3px;min-width:0}
+.driver-fleet-list-item-details strong{color:var(--sg-ink);font-size:.7rem;overflow-wrap:anywhere}
+.driver-fleet-list-item-details small{color:var(--sg-muted);font-size:.61rem;line-height:1.4;overflow-wrap:anywhere}
+.driver-fleet-state{font-size:.61rem;font-weight:700}
 .driver-fleet-state.available{color:#176b48}.driver-fleet-state.unavailable{color:#946a2f}
 .driver-fleet-map-footnote{margin:0;color:var(--sg-muted);font-size:.66rem;line-height:1.55}
 @media(max-width:900px){.driver-fleet-map-layout{grid-template-columns:minmax(0,1fr)}.driver-fleet-list{max-height:260px}}
-@media(max-width:600px){.driver-fleet-map-heading{align-items:stretch;flex-direction:column}.driver-fleet-map-heading .ghost-btn{width:100%}.driver-fleet-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-fleet-map-frame{aspect-ratio:1.15}.driver-fleet-list{max-height:230px}}
+@media(max-width:600px){.driver-fleet-map-heading{align-items:stretch;flex-direction:column}.driver-fleet-map-heading .ghost-btn{width:100%}.driver-fleet-kpis{grid-template-columns:repeat(2,minmax(0,1fr))}.driver-fleet-map-frame{aspect-ratio:1.15}.driver-fleet-list{max-height:230px}.driver-fleet-map-popup{bottom:32px}.driver-fleet-map-controls{top:7px;right:7px}}
