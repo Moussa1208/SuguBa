@@ -38,6 +38,10 @@ export async function apiRequest<T>(
     const message = validationDetails.length
       ? `${baseMessage} ${validationDetails.join(' · ')}`
       : baseMessage;
+    if (!isPublicAuthRequest && response.status === 401) {
+      localStorage.removeItem('suguba-admin-token');
+      window.dispatchEvent(new CustomEvent('suguba:unauthorized', { detail: message }));
+    }
     throw new Error(message);
   }
   return data as T;

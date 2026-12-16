@@ -1,7 +1,9 @@
 import { createHmac } from 'crypto';
+import { ServiceUnavailableException } from '@nestjs/common';
 import { EmailOtpService } from '../src/auth/email-otp.service';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { ResendEmailOtpProvider } from '../src/auth/resend-email-otp.provider';
+import { emailOtpVerifySchema } from '../src/common/validation/schemas';
 
 describe('EmailOtpService', () => {
   const originalSecret = process.env.OTP_HASH_SECRET;
@@ -76,5 +78,36 @@ describe('EmailOtpService', () => {
       where: expect.objectContaining({ id: 'otp-1', attempts: { lt: 5 } }),
       data: { attempts: { increment: 1 } },
     }));
+  });
+
+  it('validates six-digit email OTP codes cleanly', () => {
+    expect(emailOtpVerifySchema.safeParse({ code: ' 123456 ' }).success).toBe(true);
+    expect(emailOtpVerifySchema.safeParse({ code: '12345' }).success).toBe(false);
+    expect(emailOtpVerifySchema.safeParse({ code: '\\d{6}' }).success).toBe(false);
+  });
+
+  it('logs Resend HTTP failure details and throws ServiceUnavailableException', async () => {
+    const originalApiKey = process.env.RESEND_API_KEY;
+    const originalFrom = process.env.RESEND_FROM_EMAIL;
+    process.env.RESEND_API_KEY = 're_test_key';
+    process.env.RESEND_FROM_EMAIL = 'SuguBa <onboarding@resend.dev>';
+    try {
+      const provider = new ResendEmailOtpProvider();
+      const warnSpy = jest.spyOn((provider as any).logger, 'warn').mockImplementation(() => undefined);
+      jest.spyOn(global, 'fetch').mockResolvedValue({
+        ok: false,
+        status: 403,
+        text: jest.fn().mockResolvedValue('{"message":"You can only send testing emails to your own email address"}'),
+      } as unknown as Response);
+
+      await expect(provider.sendVerificationCode('other@example.com', '123456'))
+        .rejects.toBeInstanceOf(ServiceUnavailableException);
+      expect(warnSpy).toHaveBeenCalledWith(expect.stringContaining('HTTP 403'));
+    } finally {
+      if (originalApiKey === undefined) delete process.env.RESEND_API_KEY;
+      else process.env.RESEND_API_KEY = originalApiKey;
+      if (originalFrom === undefined) delete process.env.RESEND_FROM_EMAIL;
+      else process.env.RESEND_FROM_EMAIL = originalFrom;
+    }
   });
 });

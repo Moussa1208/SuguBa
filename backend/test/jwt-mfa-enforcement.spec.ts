@@ -4,6 +4,20 @@ import { PrismaService } from '../src/prisma/prisma.service';
 
 describe('JwtStrategy MFA enforcement', () => {
   const request = { originalUrl: '/api/v1/auth/me', method: 'GET' } as any;
+  const originalMfaRequired = process.env.ADMIN_MFA_REQUIRED;
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    delete process.env.ADMIN_MFA_REQUIRED;
+    delete process.env.NODE_ENV;
+  });
+
+  afterEach(() => {
+    if (originalMfaRequired === undefined) delete process.env.ADMIN_MFA_REQUIRED;
+    else process.env.ADMIN_MFA_REQUIRED = originalMfaRequired;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  });
 
   function strategyWith(prisma: unknown) {
     const strategy = Object.create(JwtStrategy.prototype) as any;
@@ -56,11 +70,43 @@ describe('JwtStrategy MFA enforcement', () => {
 
     expect(result.sessionId).toBe('session-3');
   });
+
+  it('allows superadmin without enrolled MFA in non-production when ADMIN_MFA_REQUIRED is false', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.ADMIN_MFA_REQUIRED = 'false';
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'admin-1', phone: null, role: Role.ADMIN, status: UserStatus.ACTIVE, isSuperAdmin: true,
+        accessRole: { permissions: [] }, permissionOverrides: [], adminMfa: null,
+      }) },
+      adminSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-1', mfaVerifiedAt: null }) },
+    } as unknown as PrismaService;
+    const strategy = strategyWith(prisma);
+
+    const result = await strategy.validate(request, { sub: 'admin-1', sid: 'session-1' }) as { sessionId?: string; isSuperAdmin?: boolean };
+
+    expect(result.sessionId).toBe('session-1');
+    expect(result.isSuperAdmin).toBe(true);
+  });
 });
 
 
 describe('JwtStrategy administrator session and permission checks', () => {
   const request = { originalUrl: '/api/v1/auth/me', method: 'GET' } as any;
+  const originalMfaRequired = process.env.ADMIN_MFA_REQUIRED;
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    delete process.env.ADMIN_MFA_REQUIRED;
+    delete process.env.NODE_ENV;
+  });
+
+  afterEach(() => {
+    if (originalMfaRequired === undefined) delete process.env.ADMIN_MFA_REQUIRED;
+    else process.env.ADMIN_MFA_REQUIRED = originalMfaRequired;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
+  });
 
   function strategyWith(prisma: unknown) {
     const strategy = Object.create(JwtStrategy.prototype) as any;

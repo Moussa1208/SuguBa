@@ -5,7 +5,7 @@ import { ConfigService } from '@nestjs/config';
 import { UserStatus } from '@prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { getJwtSecret } from './jwt.config';
-import { resolvePermissions } from '../lib/permissions';
+import { isAdminMfaMandatory, resolvePermissions } from '../lib/permissions';
 import { Request } from 'express';
 
 @Injectable()
@@ -60,12 +60,8 @@ export class JwtStrategy extends PassportStrategy(Strategy) {
       user.permissionOverrides,
       user.isSuperAdmin,
     );
-    const sensitivePermissions = new Set([
-      'users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions',
-      'wallets.approve_payout', 'wallets.manage_payout',
-    ]);
     const requiresMfa = user.role === 'ADMIN' && (
-      user.isSuperAdmin || Boolean(user.adminMfa?.enabledAt) || permissions.some((permission) => permission.startsWith('finance.') || sensitivePermissions.has(permission))
+      Boolean(user.adminMfa?.enabledAt) || isAdminMfaMandatory(user.isSuperAdmin, permissions)
     );
 
     let sessionId: string | undefined;

@@ -3,6 +3,7 @@ import {
   ConflictException,
   ForbiddenException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { Prisma, Role, UserStatus } from '@prisma/client';
@@ -31,6 +32,8 @@ const unavailablePermissions = new Set([
 
 @Injectable()
 export class UsersService {
+  private readonly logger = new Logger(UsersService.name);
+
   constructor(private readonly prisma: PrismaService) {}
 
   async list(query: UserListQueryInput) {
@@ -183,33 +186,45 @@ export class UsersService {
       await this.assertUniqueIdentity(dto.phone, dto.username, dto.email, id);
     }
 
+    const passwordHash = dto.password ? await bcrypt.hash(dto.password, 12) : undefined;
+    const shouldRevokeAdminSessions = Boolean(passwordHash)
+      || (dto.status !== undefined && dto.status !== UserStatus.ACTIVE)
+      || (dto.role !== undefined && dto.role !== user.role);
+
+    const data = {
+      phone: dto.phone,
+      username:
+        dto.username === undefined ? undefined : dto.username || null,
+      email: dto.email === undefined ? undefined : dto.email || null,
+      name: dto.name,
+      role: dto.role,
+      status: dto.status as UserStatus | undefined,
+      photoUrl:
+        dto.photoUrl === undefined ? undefined : dto.photoUrl || null,
+      passwordHash,
+    };
+    const select = {
+      id: true,
+      phone: true,
+      email: true,
+      username: true,
+      name: true,
+      role: true,
+      status: true,
+      updatedAt: true,
+    };
+
     try {
-      return await this.prisma.user.update({
-        where: { id },
-        data: {
-          phone: dto.phone,
-          username:
-            dto.username === undefined ? undefined : dto.username || null,
-          email: dto.email === undefined ? undefined : dto.email || null,
-          name: dto.name,
-          role: dto.role,
-          status: dto.status as UserStatus | undefined,
-          photoUrl:
-            dto.photoUrl === undefined ? undefined : dto.photoUrl || null,
-          passwordHash: dto.password
-            ? await bcrypt.hash(dto.password, 12)
-            : undefined,
-        },
-        select: {
-          id: true,
-          phone: true,
-          email: true,
-          username: true,
-          name: true,
-          role: true,
-          status: true,
-          updatedAt: true,
-        },
+      if (!shouldRevokeAdminSessions) {
+        return await this.prisma.user.update({ where: { id }, data, select });
+      }
+      return await this.prisma.$transaction(async (tx) => {
+        const updated = await tx.user.update({ where: { id }, data, select });
+        await tx.adminSession.updateMany({
+          where: { userId: id, revokedAt: null },
+          data: { revokedAt: new Date() },
+        });
+        return updated;
       });
     } catch (error) {
       this.throwIdentityConflict(error);
@@ -226,10 +241,17 @@ export class UsersService {
       throw new ForbiddenException('Seul le superadmin peut désactiver ce compte.');
     }
 
-    return this.prisma.user.update({
-      where: { id },
-      data: { status: UserStatus.DELETED },
-      select: { id: true, status: true },
+    return this.prisma.$transaction(async (tx) => {
+      const updated = await tx.user.update({
+        where: { id },
+        data: { status: UserStatus.DELETED },
+        select: { id: true, status: true },
+      });
+      await tx.adminSession.updateMany({
+        where: { userId: id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      return updated;
     });
   }
 
@@ -256,13 +278,24 @@ export class UsersService {
       if ([...unavailablePermissions].some((code) => permissions.includes(code))) {
         throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
       }
+      const previous = await tx.rolePermission.findMany({
+        where: { roleCode: role },
+        select: { permissionCode: true },
+      });
       await tx.rolePermission.deleteMany({ where: { roleCode: role } });
       if (permissions.length) {
         await tx.rolePermission.createMany({
           data: permissions.map((permissionCode) => ({ roleCode: role, permissionCode })),
         });
       }
-      return { code: role, permissions: [...permissions].sort() };
+      const next = [...permissions].sort();
+      this.logger.log(
+        `Role permissions updated by ${actor.id} for ${role}: ${JSON.stringify({
+          before: previous.map((item) => item.permissionCode).sort(),
+          after: next,
+        })}`,
+      );
+      return { code: role, permissions: next };
     });
   }
 

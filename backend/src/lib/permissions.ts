@@ -227,6 +227,30 @@ export function resolvePermissions(
   return [...permissions];
 }
 
+const ADMIN_MFA_SENSITIVE_PERMISSIONS = new Set<string>([
+  PERMISSIONS.users.manage_permissions,
+  PERMISSIONS.users.manage_user_status,
+  PERMISSIONS.payments.manage_instructions,
+  PERMISSIONS.wallets.approve_payout,
+  PERMISSIONS.wallets.manage_payout,
+]);
+
+export function isAdminMfaEnforcementEnabled(): boolean {
+  return process.env.NODE_ENV === 'production' || process.env.ADMIN_MFA_REQUIRED !== 'false';
+}
+
+export function isAdminMfaMandatory(
+  isSuperAdmin: boolean,
+  permissions: readonly string[],
+): boolean {
+  if (!isAdminMfaEnforcementEnabled()) {
+    return false;
+  }
+  return isSuperAdmin || permissions.some(
+    (permission) => permission.startsWith('finance.') || ADMIN_MFA_SENSITIVE_PERMISSIONS.has(permission),
+  );
+}
+
 export function normalizePermissions(value?: string[] | string | null): string[] {
   if (!value) {
     return [];

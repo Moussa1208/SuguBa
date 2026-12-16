@@ -6,7 +6,7 @@ import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
 import { EmailOtpService } from './email-otp.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema, mfaSetupSchema, mfaEnableSchema, mfaVerifySchema, mfaDisableSchema, emailOtpVerifySchema } from '../common/validation/schemas';
+import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema, mfaCodeSchema, mfaSetupSchema, mfaEnableSchema, mfaVerifySchema, mfaDisableSchema, emailOtpVerifySchema } from '../common/validation/schemas';
 import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema, merchantRegistrationSchema, MerchantRegistrationInput } from '../common/validation/schemas';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
@@ -99,6 +99,29 @@ export class AuthController {
     @Req() request: Request,
   ) {
     return this.authService.verifyMfaChallenge(body.challengeToken, body.code, {
+      ipAddress: request.ip,
+      userAgent: request.get('user-agent') ?? null,
+    });
+  }
+
+  @Post('mfa/enroll/setup')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 5 } })
+  setupAuthenticatedMfa(@CurrentUser() user: RequestUser) {
+    return this.authService.setupAuthenticatedMfa(user);
+  }
+
+  @Post('mfa/enroll/enable')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
+  enableAuthenticatedMfa(
+    @CurrentUser() user: RequestUser,
+    @Body(new ZodValidationPipe(mfaCodeSchema)) body: { code: string },
+    @Req() request: Request,
+  ) {
+    return this.authService.enableAuthenticatedMfa(user, body.code, {
       ipAddress: request.ip,
       userAgent: request.get('user-agent') ?? null,
     });

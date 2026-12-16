@@ -21,10 +21,21 @@ function totp(secret: string): string {
 
 describe('AuthService administrator MFA', () => {
   const originalKey = process.env.MFA_ENCRYPTION_KEY;
+  const originalMfaRequired = process.env.ADMIN_MFA_REQUIRED;
+  const originalNodeEnv = process.env.NODE_ENV;
+
+  beforeEach(() => {
+    delete process.env.ADMIN_MFA_REQUIRED;
+    delete process.env.NODE_ENV;
+  });
 
   afterEach(() => {
     if (originalKey === undefined) delete process.env.MFA_ENCRYPTION_KEY;
     else process.env.MFA_ENCRYPTION_KEY = originalKey;
+    if (originalMfaRequired === undefined) delete process.env.ADMIN_MFA_REQUIRED;
+    else process.env.ADMIN_MFA_REQUIRED = originalMfaRequired;
+    if (originalNodeEnv === undefined) delete process.env.NODE_ENV;
+    else process.env.NODE_ENV = originalNodeEnv;
     jest.restoreAllMocks();
   });
 
@@ -150,6 +161,97 @@ describe('AuthService administrator MFA', () => {
       id: 'admin-2', phone: null, role: Role.ADMIN, isSuperAdmin: false,
     })).rejects.toThrow('Accès réservé au superadministrateur.');
     expect(findMany).not.toHaveBeenCalled();
+  });
+
+  it('skips mandatory MFA setup in non-production when ADMIN_MFA_REQUIRED is false and MFA is not enrolled', async () => {
+    process.env.NODE_ENV = 'development';
+    process.env.ADMIN_MFA_REQUIRED = 'false';
+    const user = { id: 'admin-1', phone: null, username: 'admin', name: 'Admin', role: Role.ADMIN, status: UserStatus.ACTIVE };
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ isSuperAdmin: true, accessRole: { permissions: [] }, permissionOverrides: [] }) },
+      adminMfa: { findUnique: jest.fn().mockResolvedValue(null) },
+      adminSession: { create: jest.fn().mockResolvedValue({ id: 'session-1' }) },
+    } as unknown as PrismaService;
+    const jwt = { sign: jest.fn().mockReturnValue('access-token') } as unknown as JwtService;
+    const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
+
+    const result = await (service as any).startAdminAuthentication(user);
+
+    expect(result.access_token).toBe('access-token');
+    expect(result.mfaSetupRequired).toBeUndefined();
+  });
+
+  it('keeps mandatory MFA enforced in production even when ADMIN_MFA_REQUIRED is false', async () => {
+    process.env.NODE_ENV = 'production';
+    process.env.ADMIN_MFA_REQUIRED = 'false';
+    const user = { id: 'admin-1', phone: null, username: 'admin', name: 'Admin', role: Role.ADMIN, status: UserStatus.ACTIVE };
+    const prisma = {
+      user: { findUniqueOrThrow: jest.fn().mockResolvedValue({ isSuperAdmin: true, accessRole: { permissions: [] }, permissionOverrides: [] }) },
+      adminMfa: { findUnique: jest.fn().mockResolvedValue(null) },
+    } as unknown as PrismaService;
+    const jwt = { sign: jest.fn().mockReturnValue('short-lived-setup-token') } as unknown as JwtService;
+    const service = new AuthService(jwt, prisma, {} as GoogleIdentityService);
+
+    const result = await (service as any).startAdminAuthentication(user);
+
+    expect(result).toEqual({ mfaSetupRequired: true, setupToken: 'short-lived-setup-token' });
+  });
+
+  it('allows an authenticated admin to enroll MFA voluntarily and marks current session verified', async () => {
+    process.env.MFA_ENCRYPTION_KEY = Buffer.alloc(32, 5).toString('base64');
+    const user = { id: 'admin-4', phone: '+22360000099', username: 'admin4', email: null, name: 'Admin 4', role: Role.ADMIN, status: UserStatus.ACTIVE };
+    let storedPending = '';
+    const adminSessionUpdateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const adminSecurityAuditCreate = jest.fn().mockResolvedValue({});
+    const tx = {
+      adminMfa: { updateMany: jest.fn().mockResolvedValue({ count: 1 }) },
+      adminMfaRecoveryCode: { deleteMany: jest.fn().mockResolvedValue({ count: 0 }), createMany: jest.fn().mockResolvedValue({ count: 10 }) },
+      adminSession: { updateMany: adminSessionUpdateMany },
+      adminSecurityAudit: { create: adminSecurityAuditCreate },
+    };
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue(user) },
+      adminMfa: {
+        findUnique: jest.fn().mockImplementation(async () => storedPending
+          ? { id: 'mfa-4', userId: user.id, enabledAt: null, pendingSecretEncrypted: storedPending, pendingExpiresAt: new Date(Date.now() + 60_000) }
+          : null),
+        upsert: jest.fn().mockImplementation(async ({ create }) => {
+          storedPending = create.pendingSecretEncrypted;
+          return {};
+        }),
+      },
+      $transaction: jest.fn((callback: (client: typeof tx) => unknown) => callback(tx)),
+    } as unknown as PrismaService;
+    const service = new AuthService({} as JwtService, prisma, {} as GoogleIdentityService);
+
+    const setup = await service.setupAuthenticatedMfa({ id: user.id, phone: user.phone, role: Role.ADMIN, sessionId: 'session-4' });
+    expect(setup.secret).toHaveLength(32);
+
+    const enabled = await service.enableAuthenticatedMfa(
+      { id: user.id, phone: user.phone, role: Role.ADMIN, sessionId: 'session-4' },
+      totp(setup.secret),
+      { ipAddress: '127.0.0.1', userAgent: 'Jest' },
+    );
+
+    expect(enabled.enabled).toBe(true);
+    expect(enabled.recoveryCodes).toHaveLength(10);
+    expect(adminSessionUpdateMany).toHaveBeenCalledWith({
+      where: { id: 'session-4', userId: user.id, revokedAt: null },
+      data: { mfaVerifiedAt: expect.any(Date) },
+    });
+    expect(adminSecurityAuditCreate).toHaveBeenCalledWith({
+      data: { userId: user.id, action: 'MFA_ENABLED', ipAddress: '127.0.0.1', userAgent: 'Jest' },
+    });
+  });
+
+  it('rejects voluntary admin MFA enrollment for non-admin users', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({ id: 'client-1', role: Role.CLIENT, status: UserStatus.ACTIVE }) },
+    } as unknown as PrismaService;
+    const service = new AuthService({} as JwtService, prisma, {} as GoogleIdentityService);
+
+    await expect(service.setupAuthenticatedMfa({ id: 'client-1', phone: null, role: Role.CLIENT }))
+      .rejects.toThrow('administrateur actif');
   });
 
 });

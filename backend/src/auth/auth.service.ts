@@ -4,7 +4,7 @@ import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/clie
 import * as bcrypt from 'bcryptjs';
 import { createCipheriv, createDecipheriv, createHash, createHmac, randomBytes, randomUUID, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
-import { getEffectiveShopPermissions, resolvePermissions } from '../lib/permissions';
+import { getEffectiveShopPermissions, isAdminMfaMandatory, resolvePermissions } from '../lib/permissions';
 import { LoginInput } from '../common/validation/schemas';
 import { ClientRegistrationInput, MerchantRegistrationInput } from '../common/validation/schemas';
 import { GoogleIdentityService } from './google-identity.service';
@@ -137,7 +137,7 @@ export class AuthService {
   async registerMerchant(input: MerchantRegistrationInput) {
     const passwordHash = await bcrypt.hash(input.password, 12);
     const slugBase = input.shopName.toLowerCase().trim()
-      .normalize('NFD').replace(/[\\u0300-\\u036f]/g, '')
+      .normalize('NFD').replace(/[\u0300-\u036f]/g, '')
       .replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 65) || 'boutique';
     const slug = `${slugBase}-${randomUUID().slice(0, 8)}`;
 
@@ -230,14 +230,8 @@ export class AuthService {
       access.permissionOverrides,
       access.isSuperAdmin,
     );
-    const sensitivePermissions = new Set([
-      'users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions',
-      'wallets.approve_payout', 'wallets.manage_payout',
-    ]);
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
-    const requiresMfa = access.isSuperAdmin || Boolean(mfa?.enabledAt) || permissions.some((permission) =>
-      permission.startsWith('finance.') || sensitivePermissions.has(permission),
-    );
+    const requiresMfa = Boolean(mfa?.enabledAt) || isAdminMfaMandatory(access.isSuperAdmin, permissions);
     if (!requiresMfa) return this.issueSession(user, sessionMetadata);
     if (!mfa?.enabledAt) {
       return {
@@ -253,6 +247,36 @@ export class AuthService {
 
   async setupMfa(setupToken: string) {
     const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+    return this.beginMfaEnrollmentForUser(user);
+  }
+
+  async setupAuthenticatedMfa(requestUser: RequestUser) {
+    const user = await this.loadActiveAdmin(requestUser.id);
+    return this.beginMfaEnrollmentForUser(user);
+  }
+
+  async enableMfa(setupToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
+    const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+    const recoveryCodes = await this.completeMfaEnrollmentForUser(user, code, sessionMetadata);
+    const signedIn = await this.issueSession(user, sessionMetadata, true);
+    return { ...signedIn, recoveryCodes };
+  }
+
+  async enableAuthenticatedMfa(requestUser: RequestUser, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
+    const user = await this.loadActiveAdmin(requestUser.id);
+    const recoveryCodes = await this.completeMfaEnrollmentForUser(user, code, sessionMetadata, requestUser.sessionId);
+    return { enabled: true, recoveryCodes };
+  }
+
+  private async loadActiveAdmin(userId: string) {
+    const user = await this.prisma.user.findUnique({ where: { id: userId } });
+    if (!user || user.role !== Role.ADMIN || user.status !== UserStatus.ACTIVE) {
+      throw new ForbiddenException('Réservé à un compte administrateur actif.');
+    }
+    return user;
+  }
+
+  private async beginMfaEnrollmentForUser(user: Pick<User, 'id' | 'email' | 'username'>) {
     const existingMfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id }, select: { enabledAt: true } });
     if (existingMfa?.enabledAt) throw new UnauthorizedException('La MFA est déjà activée pour ce compte.');
     const secret = this.generateBase32Secret();
@@ -268,8 +292,12 @@ export class AuthService {
     return { secret, otpauthUrl, expiresInSeconds: 600 };
   }
 
-  async enableMfa(setupToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
-    const user = await this.verifyMfaToken(setupToken, 'admin_mfa_setup');
+  private async completeMfaEnrollmentForUser(
+    user: Pick<User, 'id'>,
+    code: string,
+    sessionMetadata?: { ipAddress?: string; userAgent?: string | null },
+    activeSessionId?: string,
+  ): Promise<string[]> {
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: user.id } });
     if (mfa?.enabledAt) throw new UnauthorizedException('La MFA est déjà activée pour ce compte.');
     if (!mfa?.pendingSecretEncrypted || !mfa.pendingExpiresAt || mfa.pendingExpiresAt <= new Date()) {
@@ -281,26 +309,32 @@ export class AuthService {
 
     const recoveryCodes = Array.from({ length: 10 }, () => randomBytes(5).toString('hex').toUpperCase());
     await this.prisma.$transaction(async (tx) => {
+      const now = new Date();
       const claimed = await tx.adminMfa.updateMany({
         where: {
           id: mfa.id,
           enabledAt: null,
           pendingSecretEncrypted: mfa.pendingSecretEncrypted,
-          pendingExpiresAt: { gt: new Date() },
+          pendingExpiresAt: { gt: now },
         },
-        data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: new Date(), lastUsedStep: BigInt(setupStep) },
+        data: { secretEncrypted: mfa.pendingSecretEncrypted, pendingSecretEncrypted: null, pendingExpiresAt: null, enabledAt: now, lastUsedStep: BigInt(setupStep) },
       });
       if (claimed.count !== 1) throw new UnauthorizedException('La configuration MFA a déjà été utilisée ou a expiré.');
       await tx.adminMfaRecoveryCode.deleteMany({ where: { mfaId: mfa.id } });
       await tx.adminMfaRecoveryCode.createMany({
         data: recoveryCodes.map((recoveryCode) => ({ mfaId: mfa.id, codeHash: this.hashMfaCode(recoveryCode) })),
       });
+      if (activeSessionId) {
+        await tx.adminSession.updateMany({
+          where: { id: activeSessionId, userId: user.id, revokedAt: null },
+          data: { mfaVerifiedAt: now },
+        });
+      }
       await tx.adminSecurityAudit.create({
         data: { userId: user.id, action: 'MFA_ENABLED', ipAddress: sessionMetadata?.ipAddress?.slice(0, 45) ?? null, userAgent: sessionMetadata?.userAgent?.slice(0, 512) ?? null },
       });
     });
-    const signedIn = await this.issueSession(user, sessionMetadata, true);
-    return { ...signedIn, recoveryCodes };
+    return recoveryCodes;
   }
 
   async verifyMfaChallenge(challengeToken: string, code: string, sessionMetadata?: { ipAddress?: string; userAgent?: string | null }) {
@@ -336,8 +370,10 @@ export class AuthService {
 
   async getMfaStatus(requestUser: RequestUser) {
     const mfa = await this.prisma.adminMfa.findUnique({ where: { userId: requestUser.id }, select: { enabledAt: true, recoveryCodes: { where: { usedAt: null }, select: { id: true } } } });
-    const sensitivePermissions = new Set(['users.manage_permissions', 'users.manage_user_status', 'payments.manage_instructions', 'wallets.approve_payout', 'wallets.manage_payout']);
-    const mandatory = requestUser.role === Role.ADMIN && (Boolean(requestUser.isSuperAdmin) || (requestUser.permissions ?? []).some((permission) => permission.startsWith('finance.') || sensitivePermissions.has(permission)));
+    const mandatory = requestUser.role === Role.ADMIN && isAdminMfaMandatory(
+      Boolean(requestUser.isSuperAdmin),
+      requestUser.permissions ?? [],
+    );
     return { enabled: Boolean(mfa?.enabledAt), mandatory, remainingRecoveryCodes: mfa?.recoveryCodes.length ?? 0 };
   }
 

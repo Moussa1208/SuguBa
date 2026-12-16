@@ -1,5 +1,6 @@
 import { FormEvent, ReactNode, useCallback, useEffect, useState } from 'react';
 import { API_BASE, apiRequest, jsonOptions, uploadImages } from './services/api';
+import { MfaRecoveryPanel, MfaSetupFields } from './components/settings/MfaEnrollmentPanel';
 import AnalyticsModule from './components/analytics/AnalyticsModule';
 import SettingsModule from './components/settings/SettingsModule';
 import MerchantSettingsModule from './components/settings/MerchantSettingsModule';
@@ -266,7 +267,9 @@ function App() {
     setLogoutSubmitting(true);
     let logoutError = '';
     try {
-      await apiRequest<{ message: string }>('/auth/logout', jsonOptions('POST'));
+      if (localStorage.getItem('suguba-admin-token')) {
+        await apiRequest<{ message: string }>('/auth/logout', jsonOptions('POST'));
+      }
     } catch (reason) {
       logoutError = reason instanceof Error
         ? `La session locale a été fermée, mais la révocation serveur a échoué : ${reason.message}`
@@ -276,6 +279,7 @@ function App() {
       setCurrentUser(null);
       setProfile(null);
       setSection('dashboard');
+      setAuthMode('login');
       setModal(null);
       setMfaToken('');
       setMfaCode('');
@@ -288,6 +292,26 @@ function App() {
       setLogoutSubmitting(false);
     }
   };
+
+  useEffect(() => {
+    const onUnauthorized = (event: Event) => {
+      const detail = (event as CustomEvent<string>).detail;
+      setCurrentUser(null);
+      setProfile(null);
+      setSection('dashboard');
+      setAuthMode('login');
+      setModal(null);
+      setMfaToken('');
+      setMfaCode('');
+      setMfaSecret('');
+      setMfaOtpauthUrl('');
+      setMfaRecoveryCodes([]);
+      setMfaAccessToken('');
+      setError(detail || 'Session expirée. Reconnectez-vous.');
+    };
+    window.addEventListener('suguba:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('suguba:unauthorized', onUnauthorized);
+  }, []);
 
   useEffect(() => {
     const hasResetToken = Boolean(new URLSearchParams(window.location.search).get('resetToken'));
@@ -412,6 +436,9 @@ function App() {
         jsonOptions('POST', { challengeToken: mfaToken, code: mfaCode.trim() }),
       );
       localStorage.setItem('suguba-admin-token', result.access_token);
+      setAuthMode('login');
+      setMfaToken('');
+      setMfaCode('');
       await loadProfile(result.access_token);
     } catch (reason) {
       showError(reason);
@@ -442,9 +469,16 @@ function App() {
 
   const finishMfaSetup = async () => {
     if (!mfaAccessToken) return;
-    localStorage.setItem('suguba-admin-token', mfaAccessToken);
+    const token = mfaAccessToken;
+    localStorage.setItem('suguba-admin-token', token);
+    setAuthMode('login');
+    setMfaToken('');
+    setMfaCode('');
+    setMfaSecret('');
+    setMfaOtpauthUrl('');
+    setMfaAccessToken('');
     setMfaRecoveryCodes([]);
-    await loadProfile(mfaAccessToken);
+    await loadProfile(token);
   };
 
   const refresh = async (message: string) => {
@@ -760,28 +794,18 @@ function App() {
             </>
           )}
           {authMode === 'mfa-setup' && (
-            <>
-              <p className="helper-text">Votre compte administrateur doit être protégé par une application TOTP compatible, comme Google Authenticator ou Microsoft Authenticator.</p>
-              <div className="mfa-secret-panel">
-                <span>Clé secrète à saisir dans votre application</span>
-                <strong>{mfaSecret}</strong>
-              </div>
-              <details>
-                <summary>Afficher le lien de configuration</summary>
-                <code className="mfa-otpauth">{mfaOtpauthUrl}</code>
-              </details>
-              <label>
-                Code à 6 chiffres affiché par l’application
-                <input inputMode="numeric" autoComplete="one-time-code" maxLength={6} pattern="[0-9]{6}" value={mfaCode} onChange={(event) => setMfaCode(event.target.value.replace(/\D/g, '').slice(0, 6))} required autoFocus />
-              </label>
-            </>
+            <MfaSetupFields
+              secret={mfaSecret}
+              otpauthUrl={mfaOtpauthUrl}
+              code={mfaCode}
+              onCodeChange={setMfaCode}
+            />
           )}
           {authMode === 'mfa-recovery' && (
-            <>
-              <p className="helper-text">MFA activée. Conservez ces codes dans un endroit sûr. Chaque code ne peut être utilisé qu’une seule fois. Ils ne seront plus affichés après cette étape.</p>
-              <div className="mfa-recovery-grid">{mfaRecoveryCodes.map((code) => <code key={code}>{code}</code>)}</div>
-              <button type="button" className="primary-btn" onClick={() => void finishMfaSetup()}>J’ai enregistré mes codes — continuer</button>
-            </>
+            <MfaRecoveryPanel
+              recoveryCodes={mfaRecoveryCodes}
+              onContinue={() => void finishMfaSetup()}
+            />
           )}
           {authNotice && <div className="success-box" role="status">{authNotice}</div>}
           {error && <div className="error-box" role="alert">{error}</div>}
@@ -805,6 +829,7 @@ function App() {
               setMfaToken('');
               setMfaCode('');
               setMfaSecret('');
+              setMfaOtpauthUrl('');
             }}>Retour à la connexion</button>
           ) : null}
         </form>
@@ -1189,8 +1214,11 @@ function App() {
             role={userRoleFilter}
             status={userStatusFilter}
             search={search}
+            currentUserId={currentUser.id}
+            isSuperAdmin={currentUser.isSuperAdmin}
             canCreate={currentUser.isSuperAdmin}
             canManage={currentUser.isSuperAdmin}
+            canManageStatus={currentUser.isSuperAdmin || currentUser.permissions.includes('users.manage_user_status')}
             canManagePermissions={currentUser.isSuperAdmin || currentUser.permissions.includes('users.manage_permissions')}
             onManagePermissions={(user) => void openUserPermissions(user)}
             onRoleChange={(value) => { setUserRoleFilter(value); setUserPage(1); }}
@@ -1711,7 +1739,7 @@ function UserForm({ user, canManageRole = true, canManageStatus = true, onSubmit
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></label>
       <label>Pseudo<input value={form.username} onChange={(e) => setForm({ ...form, username: e.target.value })} /></label>
       <label>Adresse e-mail<input type="email" maxLength={254} value={form.email} onChange={(e) => setForm({ ...form, email: e.target.value })} /></label>
-      <label>Téléphone<input required={!user || Boolean(user.phone)} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
+      <label>Téléphone<input required={!user || Boolean(user.phone)} minLength={6} value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })} /></label>
       <label>Rôle<select value={form.role} disabled={Boolean(user) && !canManageRole} onChange={(e) => setForm({ ...form, role: e.target.value as Role })}>{ROLES.map((role) => <option key={role}>{role}</option>)}</select>{Boolean(user) && !canManageRole && <small>Seul le superadmin peut modifier le rôle.</small>}</label>
       <label>Statut<select value={form.status} disabled={Boolean(user) && !canManageStatus} onChange={(e) => setForm({ ...form, status: e.target.value as UserStatus })}>{USER_STATUSES.map((status) => <option key={status}>{status}</option>)}</select>{Boolean(user) && !canManageStatus && <small>Permission de gestion du statut requise.</small>}</label>
       <label>{user ? 'Nouveau mot de passe (optionnel)' : 'Mot de passe'}<input type="password" required={!user} minLength={8} value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} /></label>
