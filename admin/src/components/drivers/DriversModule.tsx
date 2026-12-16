@@ -53,6 +53,7 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activeView, setActiveView] = useState<'management' | 'fleet'>('management');
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
@@ -186,7 +187,14 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
 
   return (
     <div className="drivers-page">
-      {canViewDriverLocations && <DriverFleetMap />}
+      <header className="drivers-page-heading">
+        <div><p className="small-label">Espace opérationnel</p><h2>Gestion des livreurs</h2><p>Administrez les comptes, les disponibilités et les dossiers des livreurs.</p></div>
+        <div className="drivers-view-switch" role="tablist" aria-label="Vue des livreurs">
+          <button type="button" role="tab" aria-selected={activeView === 'management'} className={activeView === 'management' ? 'primary-btn' : 'ghost-btn'} onClick={() => setActiveView('management')}>Gestion</button>
+          {canViewDriverLocations && <button type="button" role="tab" aria-selected={activeView === 'fleet'} className={activeView === 'fleet' ? 'primary-btn' : 'ghost-btn'} onClick={() => setActiveView('fleet')}>Suivi GPS</button>}
+        </div>
+      </header>
+      {activeView === 'fleet' && canViewDriverLocations ? <DriverFleetMap /> : <>
       <section className="drivers-overview" aria-label="Indicateurs des livreurs affichés">
         <div className="drivers-overview-heading">
           <div><p className="small-label">Vue opérationnelle</p><h3>État de la flotte</h3></div>
@@ -328,6 +336,7 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
         )}
       </section>
       </div>
+      </>}
     </div>
   );
 }
