@@ -87,3 +87,48 @@ describe('AuthService admin session metadata', () => {
     expect(adminSessionCreate.mock.calls[0][0].data.userAgent).toHaveLength(512);
   });
 });
+
+
+describe('AuthService administrator logout', () => {
+  it('revokes only the authenticated administrator session', async () => {
+    const updateMany = jest.fn().mockResolvedValue({ count: 1 });
+    const service = new AuthService(
+      {} as JwtService,
+      { adminSession: { updateMany } } as unknown as PrismaService,
+      {} as GoogleIdentityService,
+    );
+
+    await expect(service.logout({ id: 'admin-id', role: Role.ADMIN, phone: null, sessionId: 'session-id' }))
+      .resolves.toEqual({ message: 'Déconnexion effectuée.' });
+    expect(updateMany).toHaveBeenCalledWith({
+      where: { id: 'session-id', userId: 'admin-id', revokedAt: null },
+      data: { revokedAt: expect.any(Date) },
+    });
+  });
+
+  it('rejects an administrator logout without a session identifier', async () => {
+    const updateMany = jest.fn();
+    const service = new AuthService(
+      {} as JwtService,
+      { adminSession: { updateMany } } as unknown as PrismaService,
+      {} as GoogleIdentityService,
+    );
+
+    await expect(service.logout({ id: 'admin-id', role: Role.ADMIN, phone: null }))
+      .rejects.toThrow('Session administrateur invalide.');
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+
+  it('does not attempt admin-session revocation for non-admin accounts', async () => {
+    const updateMany = jest.fn();
+    const service = new AuthService(
+      {} as JwtService,
+      { adminSession: { updateMany } } as unknown as PrismaService,
+      {} as GoogleIdentityService,
+    );
+
+    await expect(service.logout({ id: 'client-id', role: Role.CLIENT, phone: null }))
+      .resolves.toEqual({ message: 'Déconnexion effectuée.' });
+    expect(updateMany).not.toHaveBeenCalled();
+  });
+});
