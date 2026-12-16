@@ -29,6 +29,7 @@ import { PaymentReconciliationModule } from './payment-reconciliation/payment-re
 import { NotificationSettingsModule } from './notification-settings/notification-settings.module';
 import { NotificationsModule } from './notifications/notifications.module';
 import { PromotionsModule } from './promotions/promotions.module';
+import { ReviewsModule } from './reviews/reviews.module';
 
 @Module({
   imports: [
@@ -61,6 +62,7 @@ import { PromotionsModule } from './promotions/promotions.module';
     NotificationSettingsModule,
     NotificationsModule,
     PromotionsModule,
+    ReviewsModule,
   ],
   controllers: [],
   providers: [RolesGuard],

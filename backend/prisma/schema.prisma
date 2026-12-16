@@ -30,6 +30,7 @@ model User {
   driverLastLongitude Float?
   driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
+  reviews             Review[]
   customerOrders      Order[]            @relation("CustomerOrders")
   recordedCodRefunds  CodRefund[]        @relation("CodRefundRecorder")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
@@ -78,13 +79,13 @@ model User {
   adminSecurityAudits AdminSecurityAudit[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
   paymentReconciliationDecisions PaymentReconciliationDecision[] @relation("ReconciliationDecisionActor")
-  createdPayoutReconciliationBatches PayoutReconciliationBatch[] @relation("PayoutReconciliationCreator")
   createdPromotions Promotion[] @relation("PromotionCreator")
   accessRole          AccessRole         @relation(fields: [role], references: [code])
 
   @@index([role, status])
   @@map("users")
 }
+
 
 model DriverDocument {
   id           String               @id @default(uuid())
@@ -218,6 +219,7 @@ model Shop {
   ledgerEntries     LedgerEntry[]
   payouts           MerchantPayout[]
   orders            Order[]
+  reviews           Review[]
   products          Product[]
   documents         ShopDocument[]
   shop_categories   ShopCategory[]
@@ -367,6 +369,7 @@ model Product {
   shopCategory   ShopCategory?    @relation(fields: [shopCategoryId], references: [id], onDelete: SetNull)
   shop           Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
   favorites      Favorite[]
+  reviews        Review[]
 
   @@unique([shopId, slug])
   @@index([shopId, isPublished])
@@ -477,6 +480,7 @@ model Order {
   ledgerEntries              LedgerEntry[]
   audits                     OrderAudit[]
   claims                     Claim[]
+  review                     Review?
   customer                   User                        @relation("CustomerOrders", fields: [customerId], references: [id])
   orderGroup                 OrderGroup?                 @relation(fields: [orderGroupId], references: [id], onDelete: Restrict)
   processedBy                User?                       @relation("ProcessedOrders", fields: [processedById], references: [id])
@@ -1127,12 +1131,12 @@ model MerchantPayout {
   shop          Shop           @relation(fields: [shopId], references: [id], onDelete: Restrict)
   ledgerEntries LedgerEntry[]
   audits        MerchantPayoutAudit[]
-  reconciliationLines PayoutReconciliationLine[]
 
   @@unique([provider, externalPayoutId])
   @@index([shopId, status, createdAt])
   @@map("merchant_payouts")
 }
+
 
 
 model MerchantPayoutAudit {
@@ -1678,57 +1682,25 @@ model WhatsAppInboundMessage {
   @@map("whatsapp_inbound_messages")
 }
 
+model Review {
+  id         String   @id @default(uuid())
+  orderId    String   @unique
+  customerId String
+  shopId     String
+  productId  String?
+  rating     Int
+  comment    String?
+  isVisible  Boolean  @default(true)
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
 
-enum PayoutReconciliationLineStatus {
-  MATCHED
-  AMOUNT_MISMATCH
-  MISSING_INTERNAL
-  DUPLICATE
-  NOT_SETTLED
-}
+  order    Order    @relation(fields: [orderId], references: [id], onDelete: Cascade)
+  customer User     @relation(fields: [customerId], references: [id], onDelete: Cascade)
+  shop     Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  product  Product? @relation(fields: [productId], references: [id], onDelete: SetNull)
 
-model PayoutReconciliationBatch {
-  id            String   @id @default(uuid())
-  provider      PaymentProvider
-  fileName      String
-  fileHash      String
-  periodStart   DateTime
-  periodEnd     DateTime
-  totalRows     Int
-  matchedRows   Int      @default(0)
-  exceptionRows Int      @default(0)
-  totalAmount   Decimal  @default(0) @db.Decimal(16, 2)
-  createdById   String
-  createdAt     DateTime @default(now())
-  createdBy     User     @relation("PayoutReconciliationCreator", fields: [createdById], references: [id], onDelete: Restrict)
-  lines         PayoutReconciliationLine[]
-
-  @@unique([provider, fileHash])
-  @@index([provider, createdAt])
-  @@index([periodStart, periodEnd])
-  @@map("payout_reconciliation_batches")
-}
-
-model PayoutReconciliationLine {
-  id               String                        @id @default(uuid())
-  batchId          String
-  rowNumber        Int
-  providerReference String?
-  transactionDate  DateTime
-  amount           Decimal                       @db.Decimal(14, 2)
-  currency         String                        @default("XOF")
-  providerStatus   String
-  phone            String?
-  status           PayoutReconciliationLineStatus
-  difference       Decimal?                      @db.Decimal(14, 2)
-  merchantPayoutId String?
-  rawData          Json?
-  createdAt        DateTime                      @default(now())
-  batch            PayoutReconciliationBatch     @relation(fields: [batchId], references: [id], onDelete: Cascade)
-  merchantPayout   MerchantPayout?               @relation(fields: [merchantPayoutId], references: [id], onDelete: Restrict)
-
-  @@unique([batchId, rowNumber])
-  @@index([batchId, status])
-  @@index([providerReference])
-  @@map("payout_reconciliation_lines")
+  @@index([shopId, isVisible, createdAt])
+  @@index([productId, isVisible, createdAt])
+  @@index([customerId, createdAt])
+  @@map("reviews")
 }
