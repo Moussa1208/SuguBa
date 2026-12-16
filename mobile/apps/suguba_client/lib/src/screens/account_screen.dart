@@ -26,6 +26,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   bool _register = false;
   bool _busy = false;
   bool _emailOtpSent = false;
+  bool _emailNeedsVerification = false;
   String? _error;
   String? _notice;
   String? _userName;
@@ -55,7 +56,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         parser: (data) =>
             Map<String, dynamic>.from((data as Map)['user'] as Map),
       );
-      if (mounted) setState(() => _userName = me['name'] as String);
+      if (mounted) setState(() {
+        _userName = me['name'] as String;
+        _email.text = (me['email'] as String?) ?? '';
+        _emailNeedsVerification = _email.text.isNotEmpty && me['emailVerifiedAt'] == null;
+      });
     } on ApiException catch (error) {
       if (error.code == ApiErrorCode.unauthorized) await client.clearToken();
       if (mounted) setState(() => _error = error.message);
@@ -85,7 +90,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       await client.saveToken(result['access_token'] as String);
       ref.invalidate(clientOrdersProvider);
       _password.clear();
-      if (mounted) setState(() => _userName = user['name'] as String);
+      if (mounted) setState(() {
+        _userName = user['name'] as String;
+        if (_register) _emailNeedsVerification = _email.text.trim().isNotEmpty;
+      });
       return true;
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -120,7 +128,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         data: {'code': _otpCode.text.trim()},
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
-      if (mounted) setState(() { _emailOtpSent = false; _notice = 'Adresse e-mail vérifiée avec succès.'; });
+      if (mounted) setState(() {
+        _emailOtpSent = false;
+        _emailNeedsVerification = false;
+        _notice = 'Adresse e-mail vérifiée avec succès.';
+      });
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -177,6 +189,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
         if (_userName != null) ...[
           Text('Connecté : $_userName'),
+          if (_emailNeedsVerification && !_emailOtpSent) ...[
+            Text('Adresse e-mail à vérifier : ${_email.text}'),
+            OutlinedButton(onPressed: _busy ? null : _requestEmailOtp, child: const Text('Vérifier mon e-mail')),
+          ],
           if (_emailOtpSent) ...[
             const SizedBox(height: 12),
             TextField(controller: _otpCode, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Code reçu par e-mail')),
@@ -197,7 +213,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     await ref.read(apiClientProvider).clearToken();
                     ref.read(cartProvider.notifier).clear();
                     ref.invalidate(clientOrdersProvider);
-                    if (mounted) setState(() => _userName = null);
+                    if (mounted) setState(() {
+                      _userName = null;
+                      _emailOtpSent = false;
+                      _emailNeedsVerification = false;
+                      _email.clear();
+                      _otpCode.clear();
+                    });
                   },
             child: const Text('Déconnexion'),
           ),
