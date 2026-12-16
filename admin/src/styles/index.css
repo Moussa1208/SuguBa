@@ -1841,3 +1841,38 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
   .driver-document-summary span { font-size: .67rem; }
   .driver-profile-panel .panel-header > button { flex: 1 1 100%; }
 }
+
+
+/* Delivery operations — premium, compact and responsive administration view. */
+.delivery-operations-page{display:grid;gap:16px;min-width:0;max-width:1800px}
+.delivery-operations-intro{display:flex;align-items:center;justify-content:space-between;gap:16px;padding:20px 22px;border:1px solid var(--sg-border);border-radius:17px;background:linear-gradient(120deg,#fff 0%,#fafbf8 100%);box-shadow:var(--sg-shadow)}
+.delivery-operations-intro h2{margin:3px 0 6px;color:var(--sg-ink);font-size:1.35rem;letter-spacing:-.035em}
+.delivery-operations-intro p:last-child{margin:0;color:var(--sg-muted);font-size:.82rem;line-height:1.55}
+.delivery-operations-kpis{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:13px}
+.delivery-kpi{display:grid;gap:6px;min-width:0;padding:17px 18px;text-align:left;border:1px solid var(--sg-border);border-radius:15px;background:#fff;box-shadow:var(--sg-shadow);cursor:pointer;transition:border-color .16s ease,transform .16s ease,box-shadow .16s ease}
+.delivery-kpi:hover{transform:translateY(-1px);border-color:#c9d5c9}
+.delivery-kpi.active{border-color:#9aac9b;box-shadow:0 0 0 2px #718a7220,var(--sg-shadow);background:#fafcf9}
+.delivery-kpi span{color:var(--sg-muted);font-size:.76rem;font-weight:700}
+.delivery-kpi strong{color:var(--sg-forest);font-size:1.8rem;line-height:1.15;letter-spacing:-.045em}
+.delivery-kpi small{color:#89928c;font-size:.7rem;line-height:1.4}
+.delivery-operations-list{min-width:0}
+.delivery-operations-list .panel-header{align-items:flex-start}
+.delivery-operations-list .panel-header h3{margin:2px 0 4px}
+.delivery-operations-list .panel-header .helper-text{margin:0}
+.delivery-results-count{flex:0 0 auto;padding:7px 10px;border:1px solid var(--sg-border);border-radius:999px;color:var(--sg-muted);font-size:.72rem;font-weight:700;background:#fafbf8}
+.delivery-attention{margin:0 0 13px;padding:11px 13px;border:1px solid #ead9b5;border-radius:11px;background:#fffaf0;color:#805d25;font-size:.76rem;line-height:1.5}
+.delivery-table-wrap{width:100%;min-width:0;overflow-x:auto}
+.delivery-operations-table{width:100%;min-width:920px;border-collapse:separate;border-spacing:0;font-size:.76rem}
+.delivery-operations-table th{padding:11px 12px;text-align:left;color:var(--sg-muted);font-size:.68rem;font-weight:750;white-space:nowrap;border-bottom:1px solid var(--sg-border);background:#fafbf8}
+.delivery-operations-table td{padding:12px;border-bottom:1px solid #edf0eb;color:var(--sg-ink);vertical-align:middle}
+.delivery-operations-table tbody tr:hover{background:#fbfcfa}
+.delivery-operations-table td:first-child strong,.delivery-operations-table td:nth-child(4) strong{display:block;font-size:.75rem}
+.delivery-operations-table td:first-child small,.delivery-operations-table td:nth-child(4) small{display:block;max-width:150px;margin-top:3px;color:var(--sg-muted);font-size:.64rem;overflow-wrap:anywhere}
+.delivery-operations-table td:first-child small{display:none}
+.delivery-operations-table .delivery-amount{font-weight:750;white-space:nowrap}
+.delivery-unassigned{display:inline-flex;padding:5px 8px;border-radius:999px;background:#fff5e6;color:#95651f;font-size:.68rem;font-weight:750;white-space:nowrap}
+.delivery-limit-note{margin:12px 0 0}
+.delivery-operations-footnote{margin:0;color:var(--sg-muted);font-size:.72rem;line-height:1.55}
+.delivery-operations-page button:focus-visible{outline:3px solid rgba(196,154,85,.55);outline-offset:2px}
+@media(max-width:850px){.delivery-operations-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.delivery-kpi{padding:13px 11px}.delivery-kpi strong{font-size:1.45rem}}
+@media(max-width:600px){.delivery-operations-intro{align-items:flex-start;flex-direction:column;padding:16px}.delivery-operations-intro button{width:100%}.delivery-operations-kpis{grid-template-columns:1fr}.delivery-kpi{grid-template-columns:1fr auto;align-items:center}.delivery-kpi small{grid-column:1/-1}.delivery-operations-list .panel-header{flex-direction:column}.delivery-results-count{align-self:flex-start}}
