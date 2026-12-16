@@ -903,6 +903,7 @@ function App() {
           <DriversModule
             search={search}
             canManageAvailability={currentUser?.permissions.includes('users.manage_user_status') ?? false}
+            canViewDriverLocations={currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
           />
         )}
 
