@@ -223,31 +223,33 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           FilledButton(
             onPressed: _busy
                 ? null
-                : () {
+                : () async {
                     final identifier = _identifier.text.trim();
-                    () async {
-                      final registered = await _authenticate(
-                        _register ? '/auth/register' : '/auth/login',
-                        _register
-                            ? {
-                                'name': _name.text.trim(),
-                                'username': identifier,
-                                if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
-                                'password': _password.text,
-                              }
-                            : {
-                              if (RegExp(r'^[+0-9()\s-]+$')
+                    final isRegistration = _register;
+                    final registered = await _authenticate(
+                      isRegistration ? '/auth/register' : '/auth/login',
+                      isRegistration
+                          ? {
+                              'name': _name.text.trim(),
+                              'username': identifier,
+                              if (_email.text.trim().isNotEmpty)
+                                'email': _email.text.trim(),
+                              'password': _password.text,
+                            }
+                          : {
+                              if (RegExp(r'^[+0-9()\\s-]+$')
                                   .hasMatch(identifier))
                                 'phone': identifier
                               else
                                 'username': identifier,
                               'password': _password.text,
                             },
-                      );
-                      if (registered && _register && _email.text.trim().isNotEmpty) {
-                        await _requestEmailOtp();
-                      }
-                    }();
+                    );
+                    if (registered &&
+                        isRegistration &&
+                        _email.text.trim().isNotEmpty) {
+                      await _requestEmailOtp();
+                    }
                   },
             child: Text(_register ? 'Créer mon compte' : 'Se connecter'),
           ),
