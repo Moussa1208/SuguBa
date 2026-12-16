@@ -618,6 +618,22 @@ export class AuthService {
     })[character] || character);
   }
 
+  async logout(requestUser: RequestUser): Promise<{ message: string }> {
+    if (requestUser.role === Role.ADMIN) {
+      if (!requestUser.sessionId) {
+        throw new UnauthorizedException('Session administrateur invalide. Veuillez vous reconnecter.');
+      }
+      const revoked = await this.prisma.adminSession.updateMany({
+        where: { id: requestUser.sessionId, userId: requestUser.id, revokedAt: null },
+        data: { revokedAt: new Date() },
+      });
+      if (revoked.count !== 1) {
+        throw new UnauthorizedException('Cette session est déjà révoquée ou invalide.');
+      }
+    }
+    return { message: 'Déconnexion effectuée.' };
+  }
+
   async getMfaSecurityAudits(requestUser: RequestUser) {
     if (requestUser.role !== Role.ADMIN || !requestUser.isSuperAdmin) {
       throw new ForbiddenException('Accès réservé au superadministrateur.');
