@@ -1,4 +1,4 @@
-import { Injectable, Logger, TooManyRequestsException, UnauthorizedException, BadRequestException } from '@nestjs/common';
+import { Injectable, Logger, HttpException, HttpStatus, UnauthorizedException, BadRequestException } from '@nestjs/common';
 import { createHmac, randomInt, timingSafeEqual } from 'crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { ResendEmailOtpProvider } from './resend-email-otp.provider';
@@ -41,7 +41,7 @@ export class EmailOtpService {
       select: { id: true },
     });
     if (recent) {
-      throw new TooManyRequestsException('Veuillez attendre avant de demander un nouveau code.');
+      throw new HttpException('Veuillez attendre avant de demander un nouveau code.', HttpStatus.TOO_MANY_REQUESTS);
     }
 
     const code = String(randomInt(0, 1_000_000)).padStart(6, '0');
