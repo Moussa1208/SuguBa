@@ -130,6 +130,13 @@ export class AuthController {
     });
   }
 
+  @Post('logout')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard)
+  logout(@CurrentUser() user: RequestUser) {
+    return this.authService.logout(user);
+  }
+
   @Get('me')
   @UseGuards(JwtAuthGuard)
   me(@CurrentUser() user: RequestUser) {
