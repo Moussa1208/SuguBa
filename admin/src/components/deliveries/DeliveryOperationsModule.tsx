@@ -11,7 +11,7 @@ type DeliveryOrder = {
   deliveredAt?: string | null;
   shop?: { id: string; name: string } | null;
   customer?: { id: string; name: string } | null;
-  driver?: { id: string; name: string; phone: string | null } | null;
+  driver?: { id: string; name: string; phone: string | null; driverLastLatitude?: number | null; driverLastLongitude?: number | null; driverLocationUpdatedAt?: string | null } | null;
 };
 type OrdersResult = { items: DeliveryOrder[]; total: number; page: number; limit: number };
 
@@ -28,13 +28,23 @@ const date = (value?: string | null) => {
   return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
 };
 const shortId = (value: string) => value.slice(0, 8).toUpperCase();
+const locationState = (driver?: DeliveryOrder['driver']) => {
+  if (!driver || driver.driverLastLatitude == null || driver.driverLastLongitude == null || !driver.driverLocationUpdatedAt) return { label: 'Aucune position', tone: 'none' as const };
+  const updatedAt = new Date(driver.driverLocationUpdatedAt);
+  if (Number.isNaN(updatedAt.getTime())) return { label: 'Date inconnue', tone: 'unknown' as const };
+  const age = Date.now() - updatedAt.getTime();
+  if (age < -60_000) return { label: 'Date incohérente', tone: 'unknown' as const };
+  return age <= 5 * 60_000 ? { label: 'Récente', tone: 'fresh' as const } : { label: 'Ancienne', tone: 'stale' as const };
+};
+const mapUrl = (latitude: number, longitude: number) => `https://www.google.com/maps?q=${latitude},${longitude}`;
 
-export default function DeliveryOperationsModule({ search }: { search: string }) {
+export default function DeliveryOperationsModule({ search, canViewDriverLocations }: { search: string; canViewDriverLocations: boolean }) {
   const [activeTab, setActiveTab] = useState<DeliveryStatus>('CONFIRMED');
   const [orders, setOrders] = useState<DeliveryOrder[]>([]);
   const [counts, setCounts] = useState<Record<DeliveryStatus, number>>({ CONFIRMED: 0, DELIVERING: 0, DELIVERED: 0 });
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
+  const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -55,6 +65,7 @@ export default function DeliveryOperationsModule({ search }: { search: string })
       }
       setCounts(nextCounts);
       setOrders(activeOrders);
+      setLastRefreshedAt(new Date());
     } catch (reason) {
       setOrders([]);
       setCounts({ CONFIRMED: 0, DELIVERING: 0, DELIVERED: 0 });
@@ -65,6 +76,10 @@ export default function DeliveryOperationsModule({ search }: { search: string })
   }, [activeTab, search]);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const interval = window.setInterval(() => { void load(); }, 60_000);
+    return () => window.clearInterval(interval);
+  }, [load]);
 
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const unassignedCount = orders.filter((order) => !order.driver).length;
@@ -105,7 +120,10 @@ export default function DeliveryOperationsModule({ search }: { search: string })
             <h3>{selectedTab.label}</h3>
             <p className="helper-text">{selectedTab.description}</p>
           </div>
-          <span className="delivery-results-count">{counts[activeTab].toLocaleString('fr-FR')} résultat(s)</span>
+          <div className="delivery-list-meta">
+            <span className="delivery-results-count">{counts[activeTab].toLocaleString('fr-FR')} résultat(s)</span>
+            <span className="delivery-refresh-note">{lastRefreshedAt ? `Actualisé à ${date(lastRefreshedAt.toISOString())}` : 'Actualisation automatique chaque minute'}</span>
+          </div>
         </div>
         {error && <div className="error-box">{error}</div>}
         {activeTab === 'CONFIRMED' && unassignedCount > 0 && (
@@ -115,7 +133,7 @@ export default function DeliveryOperationsModule({ search }: { search: string })
           orders.length === 0 ? <div className="empty-state"><h3>Aucune livraison</h3><p>Aucune commande ne correspond à cette étape pour le moment.</p></div> :
           <div className="delivery-table-wrap">
             <table className="delivery-operations-table">
-              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
+              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th><th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
               <tbody>
                 {orders.map((order) => (
                   <tr key={order.id}>
@@ -123,6 +141,20 @@ export default function DeliveryOperationsModule({ search }: { search: string })
                     <td>{order.shop?.name ?? '—'}</td>
                     <td>{order.customer?.name ?? '—'}</td>
                     <td>{order.driver ? <><strong>{order.driver.name}</strong><small>{order.driver.phone ?? 'Téléphone non renseigné'}</small></> : <span className="delivery-unassigned">Non affecté</span>}</td>
+                    <td>
+                      {!canViewDriverLocations ? <span className="delivery-gps-muted">Accès restreint</span> :
+                        !order.driver ? <span className="delivery-gps-muted">—</span> : (() => {
+                          const gps = locationState(order.driver);
+                          const latitude = order.driver.driverLastLatitude;
+                          const longitude = order.driver.driverLastLongitude;
+                          const hasCoordinates = latitude != null && longitude != null;
+                          return <div className="delivery-gps-cell">
+                            <span className={`delivery-gps-status ${gps.tone}`}>{gps.label}</span>
+                            {hasCoordinates && <a href={mapUrl(latitude, longitude)} target="_blank" rel="noreferrer" className="delivery-map-link">Voir la carte</a>}
+                            {order.driver.driverLocationUpdatedAt && <small>{date(order.driver.driverLocationUpdatedAt)}</small>}
+                          </div>;
+                        })()}
+                    </td>
                     <td>{order.paymentMethod === 'CASH_ON_DELIVERY' ? 'Paiement à la livraison' : 'Paiement en ligne'}</td>
                     <td className="delivery-amount">{money.format(Number(order.totalAmount))}</td>
                     <td>{date(activeTab === 'DELIVERED' ? order.deliveredAt : order.createdAt)}</td>
@@ -134,7 +166,7 @@ export default function DeliveryOperationsModule({ search }: { search: string })
           </div>
         }
       </section>
-      <p className="delivery-operations-footnote">Les affectations et les changements de statut restent centralisés dans le module Commandes. Cette vue est dédiée au suivi des opérations de livraison.</p>
+      <p className="delivery-operations-footnote">Les affectations et les changements de statut restent centralisés dans le module Commandes. Cette vue est dédiée au suivi des opérations de livraison. Les positions GPS sont actualisées automatiquement chaque minute lorsque votre compte dispose du droit de consultation des livreurs.</p>
     </div>
   );
 }
