@@ -215,7 +215,16 @@ export default function DriverFleetMap() {
       {outsideMaliCount > 0 && <div className="warning-box" role="status">{outsideMaliCount} position(s) GPS récente(s) hors de la zone géographique du Mali ne sont pas affichées. Vérifiez le réglage de localisation du téléphone ou du simulateur concerné.</div>}
       {loading && drivers.length === 0 ? <div className="empty-state"><p>Chargement des positions…</p></div> : (
         <div className="driver-fleet-map-layout">
-          <div className="driver-fleet-map-frame">
+          <div
+            className="driver-fleet-map-frame"
+            onWheelCapture={(event) => {
+              // Intercepte la molette dès que le pointeur est dans le cadre,
+              // même au-dessus des contrôles ou de la fiche d'un livreur.
+              event.preventDefault();
+              event.stopPropagation();
+              changeZoom(event.deltaY < 0 ? 1 : -1);
+            }}
+          >
             <svg
               className="driver-fleet-map-canvas"
               viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
@@ -250,10 +259,6 @@ export default function DriverFleetMap() {
                 if (dragRef.current?.pointerId === event.pointerId) dragRef.current = null;
               }}
               onPointerCancel={() => { dragRef.current = null; }}
-              onWheel={(event) => {
-                event.preventDefault();
-                changeZoom(event.deltaY < 0 ? 1 : -1);
-              }}
             >
               <rect width={VIEW_WIDTH} height={VIEW_HEIGHT} fill="#edf0e9" />
               {tiles.map((tile) => <image key={tile.key} href={tile.url} x={tile.x} y={tile.y} width={TILE_SIZE} height={TILE_SIZE} />)}
