@@ -237,7 +237,38 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                               'password': _password.text,
                             }
                           : {
-                              if (RegExp(r'^[+0-9()\\s-]+$')
+                              if (RegExp(r'^[+0-9()\s-]+
+                                  .hasMatch(identifier))
+                                'phone': identifier
+                              else
+                                'username': identifier,
+                              'password': _password.text,
+                            },
+                    );
+                    if (registered &&
+                        isRegistration &&
+                        _email.text.trim().isNotEmpty) {
+                      await _requestEmailOtp();
+                    }
+                  },
+            child: Text(_register ? 'Créer mon compte' : 'Se connecter'),
+          ),
+          TextButton(
+            onPressed: _busy
+                ? null
+                : () => setState(() => _register = !_register),
+            child: Text(_register ? 'J’ai déjà un compte' : 'Créer un compte'),
+          ),
+          OutlinedButton(
+            onPressed: _busy ? null : _google,
+            child: const Text('Continuer avec Google'),
+          ),
+        ],
+      ],
+    ),
+  );
+}
+)
                                   .hasMatch(identifier))
                                 'phone': identifier
                               else
