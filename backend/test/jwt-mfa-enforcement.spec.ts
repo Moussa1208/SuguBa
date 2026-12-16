@@ -57,3 +57,73 @@ describe('JwtStrategy MFA enforcement', () => {
     expect(result.sessionId).toBe('session-3');
   });
 });
+
+
+describe('JwtStrategy administrator session and permission checks', () => {
+  const request = { originalUrl: '/api/v1/auth/me', method: 'GET' } as any;
+
+  function strategyWith(prisma: unknown) {
+    const strategy = Object.create(JwtStrategy.prototype) as any;
+    strategy.prisma = prisma;
+    return strategy as JwtStrategy;
+  }
+
+  it('rejects a revoked or expired administrator session', async () => {
+    const findFirst = jest.fn().mockResolvedValue(null);
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'admin-4', phone: null, role: Role.ADMIN, status: UserStatus.ACTIVE, isSuperAdmin: false,
+        accessRole: { permissions: [{ permissionCode: 'shops.view_shop' }] },
+        permissionOverrides: [], adminMfa: null,
+      }) },
+      adminSession: { findFirst },
+    } as unknown as PrismaService;
+    const strategy = strategyWith(prisma);
+
+    await expect(strategy.validate(request, { sub: 'admin-4', sid: 'revoked-session' }))
+      .rejects.toThrow('révoquée ou expirée');
+    expect(findFirst).toHaveBeenCalledWith({
+      where: {
+        id: 'revoked-session',
+        userId: 'admin-4',
+        revokedAt: null,
+        expiresAt: { gt: expect.any(Date) },
+      },
+      select: { id: true, mfaVerifiedAt: true },
+    });
+  });
+
+  it('uses database permissions and ignores privilege claims copied into the JWT', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'admin-5', phone: null, role: Role.ADMIN, status: UserStatus.ACTIVE, isSuperAdmin: false,
+        accessRole: { permissions: [{ permissionCode: 'shops.view_shop' }] },
+        permissionOverrides: [], adminMfa: null,
+      }) },
+      adminSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-5', mfaVerifiedAt: null }) },
+    } as unknown as PrismaService;
+    const strategy = strategyWith(prisma);
+
+    const result = await strategy.validate(request, {
+      sub: 'admin-5', sid: 'session-5', isSuperAdmin: true, permissions: ['finance.manage'],
+    } as any) as { isSuperAdmin: boolean; permissions: string[] };
+
+    expect(result.isSuperAdmin).toBe(false);
+    expect(result.permissions).toEqual(['shops.view_shop']);
+  });
+
+  it('requires MFA when a sensitive permission is currently assigned in the database', async () => {
+    const prisma = {
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'admin-6', phone: null, role: Role.ADMIN, status: UserStatus.ACTIVE, isSuperAdmin: false,
+        accessRole: { permissions: [{ permissionCode: 'finance.view_reports' }] },
+        permissionOverrides: [], adminMfa: null,
+      }) },
+      adminSession: { findFirst: jest.fn().mockResolvedValue({ id: 'session-6', mfaVerifiedAt: null }) },
+    } as unknown as PrismaService;
+    const strategy = strategyWith(prisma);
+
+    await expect(strategy.validate(request, { sub: 'admin-6', sid: 'session-6' }))
+      .rejects.toThrow('vérification MFA est obligatoire');
+  });
+});
