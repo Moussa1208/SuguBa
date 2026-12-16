@@ -123,9 +123,9 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
 
   const changeDriverStatus = async () => {
     if (!selected) return;
-    const status = selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    const status = selected.status === 'PENDING' || selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
     const reason = window.prompt(
-      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : 'Motif obligatoire de réactivation :',
+      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : selected.status === 'PENDING' ? 'Motif obligatoire de validation et d’activation :' : 'Motif obligatoire de réactivation :',
     )?.trim();
     if (!reason) return;
     if (reason.length < 5) {
@@ -247,9 +247,9 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
                 <button
                   className="ghost-btn"
                   onClick={() => void changeDriverStatus()}
-                  disabled={selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
+                  disabled={selected.status !== 'PENDING' && selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
                 >
-                  {selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
+                  {selected.status === 'PENDING' ? 'Valider et activer' : selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
                 </button>
               )}
             </div>
