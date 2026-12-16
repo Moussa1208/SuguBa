@@ -103,6 +103,12 @@ export class AuthController {
     });
   }
 
+  @Get('mfa/audits')
+  @UseGuards(JwtAuthGuard)
+  mfaSecurityAudits(@CurrentUser() user: RequestUser) {
+    return this.authService.getMfaSecurityAudits(user);
+  }
+
   @Get('mfa/status')
   @UseGuards(JwtAuthGuard)
   mfaStatus(@CurrentUser() user: RequestUser) {
