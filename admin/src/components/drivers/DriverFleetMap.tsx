@@ -163,7 +163,18 @@ export default function DriverFleetMap() {
 
   const changeZoom = useCallback((delta: number) => {
     setHasInteracted(true);
-    setMapView((current) => ({ ...current, zoom: clamp(current.zoom + delta, MIN_ZOOM, MAX_ZOOM) }));
+    setMapView((current) => {
+      const nextZoom = clamp(current.zoom + delta, MIN_ZOOM, MAX_ZOOM);
+      if (nextZoom === current.zoom) return current;
+      // Les coordonnées du centre sont des pixels monde : elles doivent être
+      // remises à l'échelle avec le zoom pour conserver le même point géographique.
+      const scale = 2 ** (nextZoom - current.zoom);
+      return {
+        x: current.x * scale,
+        y: current.y * scale,
+        zoom: nextZoom,
+      };
+    });
   }, []);
 
   const centerWorld = { x: mapView.x, y: mapView.y };
