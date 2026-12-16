@@ -4,14 +4,15 @@ import { JwtAuthGuard } from '../common/guards/jwt-auth.guard';
 import { CurrentUser } from '../common/decorators/current-user.decorator';
 import { RequestUser } from '../common/types/request-user.type';
 import { AuthService } from './auth.service';
+import { EmailOtpService } from './email-otp.service';
 import { ZodValidationPipe } from '../common/pipes/zod-validation.pipe';
-import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema, mfaSetupSchema, mfaEnableSchema, mfaVerifySchema, mfaDisableSchema } from '../common/validation/schemas';
+import { loginSchema, LoginInput, passwordResetRequestSchema, passwordResetSchema, mfaSetupSchema, mfaEnableSchema, mfaVerifySchema, mfaDisableSchema, emailOtpVerifySchema } from '../common/validation/schemas';
 import { clientRegistrationSchema, ClientRegistrationInput, googleLoginSchema, merchantRegistrationSchema, MerchantRegistrationInput } from '../common/validation/schemas';
 import { Throttle, ThrottlerGuard } from '@nestjs/throttler';
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly authService: AuthService) {}
+  constructor(private readonly authService: AuthService, private readonly emailOtpService: EmailOtpService) {}
 
   @Post('login')
   @HttpCode(200)
@@ -128,6 +129,22 @@ export class AuthController {
       ipAddress: request.ip,
       userAgent: request.get('user-agent') ?? null,
     });
+  }
+
+  @Post('email/verification/request')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { ttl: 60_000, limit: 3 } })
+  requestEmailVerification(@CurrentUser() user: RequestUser) {
+    return this.emailOtpService.request(user.id);
+  }
+
+  @Post('email/verification/verify')
+  @HttpCode(200)
+  @UseGuards(JwtAuthGuard, ThrottlerGuard)
+  @Throttle({ default: { ttl: 300_000, limit: 5 } })
+  verifyEmail(@CurrentUser() user: RequestUser, @Body(new ZodValidationPipe(emailOtpVerifySchema)) body: { code: string }) {
+    return this.emailOtpService.verify(user.id, body.code);
   }
 
   @Post('logout')
