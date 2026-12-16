@@ -14,6 +14,14 @@ type PaginatedDrivers = { items: Driver[]; total: number; page: number; limit: n
 type DriverDocument = { id: string; driverId: string; type: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; originalName: string; mimeType: string; size: number; createdAt: string; reviewedAt: string | null; reviewNote: string | null };
 const documentTypeLabels: Record<string, string> = { IDENTITY_CARD: 'Pièce d’identité', DRIVING_LICENSE: 'Permis de conduire', PROFILE_PHOTO: 'Photo du livreur', PROOF_OF_ADDRESS: 'Justificatif de domicile', VEHICLE_DOCUMENT: 'Document du véhicule', OTHER: 'Autre document' };
 const documentStatusLabels: Record<string, string> = { PENDING: 'À examiner', APPROVED: 'Validé', REJECTED: 'Refusé' };
+const driverAuditLabels: Record<string, string> = {
+  DRIVER_SUSPENDED: 'Compte suspendu',
+  DRIVER_REACTIVATED: 'Compte activé ou réactivé',
+  AVAILABILITY_CHANGED: 'Disponibilité modifiée',
+  ADMIN_AVAILABILITY_OVERRIDE: 'Disponibilité modifiée par un administrateur',
+  DOCUMENT_APPROVED: 'Document validé',
+  DOCUMENT_REJECTED: 'Document refusé',
+};
 
 type Props = { search: string; canManageAvailability: boolean };
 
@@ -272,9 +280,25 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               )) : <p>Aucune livraison affectée enregistrée.</p>}
               <h4>Historique des actions</h4>
               {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
-                <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
+                <article className="driver-audit-row" key={audit.id}>
+                  <span className="driver-audit-marker" aria-hidden="true" />
+                  <div>
+                    <strong>{driverAuditLabels[audit.action] || audit.action.replaceAll('_', ' ').toLowerCase()}</strong>
+                    <small>{audit.actor.name} · {formatDate(audit.createdAt)}</small>
+                  </div>
+                </article>
               )) : <p>Aucune action spécifique enregistrée.</p>}
-              <h4>Documents justificatifs</h4>
+              <div className="driver-documents-heading">
+                <div><h4>Documents justificatifs</h4><p>Suivi des pièces transmises et de leur examen administratif.</p></div>
+                <span>{documents.length} document(s)</span>
+              </div>
+              {!documentsLoading && documents.length > 0 && (
+                <div className="driver-document-summary" aria-label="Synthèse des documents">
+                  <article><strong>{documents.filter((document) => document.status === 'APPROVED').length}</strong><span>Validés</span></article>
+                  <article><strong>{documents.filter((document) => document.status === 'PENDING').length}</strong><span>À examiner</span></article>
+                  <article><strong>{documents.filter((document) => document.status === 'REJECTED').length}</strong><span>Refusés</span></article>
+                </div>
+              )}
               {documentsLoading ? <p>Chargement des documents…</p> : documents.length ? (
                 <div className="driver-documents-list">
                   {documents.map((document) => (
