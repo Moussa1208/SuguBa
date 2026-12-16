@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { apiRequest, downloadDriverDocument } from '../../services/api';
+import DriverFleetMap from './DriverFleetMap';
 type Driver = {
   id: string; name: string; phone: string | null; email?: string | null; username?: string | null;
   status: string; driverAvailable: boolean; driverLastLatitude: number | null;
@@ -23,7 +24,7 @@ const driverAuditLabels: Record<string, string> = {
   DOCUMENT_REJECTED: 'Document refusé',
 };
 
-type Props = { search: string; canManageAvailability: boolean };
+type Props = { search: string; canManageAvailability: boolean; canViewDriverLocations: boolean };
 
 const statusLabels: Record<string, string> = {
   ACTIVE: 'Actif',
@@ -42,7 +43,7 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
-export default function DriversModule({ search, canManageAvailability }: Props) {
+export default function DriversModule({ search, canManageAvailability, canViewDriverLocations }: Props) {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -185,6 +186,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
 
   return (
     <div className="drivers-page">
+      {canViewDriverLocations && <DriverFleetMap />}
       <section className="drivers-overview" aria-label="Indicateurs des livreurs affichés">
         <div className="drivers-overview-heading">
           <div><p className="small-label">Vue opérationnelle</p><h3>État de la flotte</h3></div>
