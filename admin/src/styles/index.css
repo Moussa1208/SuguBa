@@ -2014,3 +2014,17 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .delivery-attention-tag.critical{background:#fde8e5;color:#a43e35}
 .delivery-attention-note{margin:0 0 12px;color:var(--sg-muted);font-size:.7rem;line-height:1.45}
 @media(max-width:700px){.delivery-attention-panel ul{grid-template-columns:1fr}}
+
+
+/* Compact fleet overview embedded in delivery operations; detailed GPS remains in Drivers. */
+.delivery-fleet-summary{display:grid;gap:13px;padding:17px 19px;border:1px solid var(--sg-border);border-radius:16px;background:linear-gradient(120deg,#fff 0%,#f8faf6 100%);box-shadow:var(--sg-shadow)}
+.delivery-fleet-summary-heading{display:flex;align-items:center;justify-content:space-between;gap:14px;min-width:0}
+.delivery-fleet-summary-heading h3{margin:2px 0 4px;color:var(--sg-ink);font-size:1rem;letter-spacing:-.02em}
+.delivery-fleet-summary-heading p:last-child{margin:0;color:var(--sg-muted);font-size:.72rem;line-height:1.45}
+.delivery-fleet-summary-heading .ghost-btn{flex:0 0 auto;white-space:nowrap}
+.delivery-fleet-summary-metrics{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px}
+.delivery-fleet-summary-metrics article{display:grid;gap:5px;min-width:0;padding:11px 13px;border:1px solid #e8ede5;border-radius:11px;background:rgba(255,255,255,.82)}
+.delivery-fleet-summary-metrics span{color:var(--sg-muted);font-size:.68rem;font-weight:700}
+.delivery-fleet-summary-metrics strong{color:var(--sg-forest);font-size:1.35rem;line-height:1.15}
+.delivery-fleet-summary-note{margin:0;color:#879188;font-size:.65rem;line-height:1.45}
+@media(max-width:700px){.delivery-fleet-summary-heading{align-items:flex-start;flex-direction:column}.delivery-fleet-summary-heading .ghost-btn{width:100%;white-space:normal}.delivery-fleet-summary-metrics{grid-template-columns:1fr}}
