@@ -319,5 +319,6 @@ function EntityTitle({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 function Status({ active, label }: { active: boolean; label: string }) {
-  return <span className={`status-pill ${active ? 'active' : 'suspended'}`}>{label}</span>;
+  const tone = label === 'En attente' ? 'pending' : active ? 'active' : 'suspended';
+  return <span className={`status-pill ${tone}`}>{label}</span>;
 }
