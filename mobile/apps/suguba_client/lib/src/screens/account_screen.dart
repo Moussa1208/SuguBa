@@ -56,11 +56,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         parser: (data) =>
             Map<String, dynamic>.from((data as Map)['user'] as Map),
       );
-      if (mounted) setState(() {
-        _userName = me['name'] as String;
-        _email.text = (me['email'] as String?) ?? '';
-        _emailNeedsVerification = _email.text.isNotEmpty && me['emailVerifiedAt'] == null;
-      });
+      if (mounted) {
+        setState(() {
+          _userName = me['name'] as String;
+          _email.text = (me['email'] as String?) ?? '';
+          _emailNeedsVerification =
+              _email.text.isNotEmpty && me['emailVerifiedAt'] == null;
+        });
+      }
     } on ApiException catch (error) {
       if (error.code == ApiErrorCode.unauthorized) await client.clearToken();
       if (mounted) setState(() => _error = error.message);
@@ -71,6 +74,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     setState(() {
       _busy = true;
       _error = null;
+      _notice = null;
     });
     try {
       final client = ref.read(apiClientProvider);
@@ -90,10 +94,14 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       await client.saveToken(result['access_token'] as String);
       ref.invalidate(clientOrdersProvider);
       _password.clear();
-      if (mounted) setState(() {
-        _userName = user['name'] as String;
-        if (_register) _emailNeedsVerification = _email.text.trim().isNotEmpty;
-      });
+      if (mounted) {
+        setState(() {
+          _userName = user['name'] as String;
+          if (_register) {
+            _emailNeedsVerification = _email.text.trim().isNotEmpty;
+          }
+        });
+      }
       return true;
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
@@ -104,14 +112,23 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   Future<void> _requestEmailOtp() async {
-    setState(() { _busy = true; _error = null; _notice = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
     try {
       await ref.read(apiClientProvider).request<Map<String, dynamic>>(
         method: 'POST',
         path: '/auth/email/verification/request',
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
-      if (mounted) setState(() { _emailOtpSent = true; _notice = 'Un code a été envoyé à ${_email.text.trim()}.'; });
+      if (mounted) {
+        setState(() {
+          _emailOtpSent = true;
+          _notice = 'Un code a été envoyé à ${_email.text.trim()}.';
+        });
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -120,7 +137,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   }
 
   Future<void> _verifyEmailOtp() async {
-    setState(() { _busy = true; _error = null; _notice = null; });
+    setState(() {
+      _busy = true;
+      _error = null;
+      _notice = null;
+    });
     try {
       await ref.read(apiClientProvider).request<Map<String, dynamic>>(
         method: 'POST',
@@ -128,11 +149,13 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
         data: {'code': _otpCode.text.trim()},
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
-      if (mounted) setState(() {
-        _emailOtpSent = false;
-        _emailNeedsVerification = false;
-        _notice = 'Adresse e-mail vérifiée avec succès.';
-      });
+      if (mounted) {
+        setState(() {
+          _emailOtpSent = false;
+          _emailNeedsVerification = false;
+          _notice = 'Adresse e-mail vérifiée avec succès.';
+        });
+      }
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -181,7 +204,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         if (_notice != null)
-          Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
+          Text(
+            _notice!,
+            style: TextStyle(color: Theme.of(context).colorScheme.primary),
+          ),
         if (_error != null)
           Text(
             _error!,
@@ -191,12 +217,25 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           Text('Connecté : $_userName'),
           if (_emailNeedsVerification && !_emailOtpSent) ...[
             Text('Adresse e-mail à vérifier : ${_email.text}'),
-            OutlinedButton(onPressed: _busy ? null : _requestEmailOtp, child: const Text('Vérifier mon e-mail')),
+            OutlinedButton(
+              onPressed: _busy ? null : _requestEmailOtp,
+              child: const Text('Vérifier mon e-mail'),
+            ),
           ],
           if (_emailOtpSent) ...[
             const SizedBox(height: 12),
-            TextField(controller: _otpCode, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Code reçu par e-mail')),
-            FilledButton(onPressed: _busy ? null : _verifyEmailOtp, child: const Text('Vérifier mon e-mail')),
+            TextField(
+              controller: _otpCode,
+              keyboardType: TextInputType.number,
+              maxLength: 6,
+              decoration: const InputDecoration(
+                labelText: 'Code reçu par e-mail',
+              ),
+            ),
+            FilledButton(
+              onPressed: _busy ? null : _verifyEmailOtp,
+              child: const Text('Confirmer le code'),
+            ),
           ],
           ListTile(
             title: const Text('Mes favoris'),
@@ -213,20 +252,29 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                     await ref.read(apiClientProvider).clearToken();
                     ref.read(cartProvider.notifier).clear();
                     ref.invalidate(clientOrdersProvider);
-                    if (mounted) setState(() {
-                      _userName = null;
-                      _emailOtpSent = false;
-                      _emailNeedsVerification = false;
-                      _email.clear();
-                      _otpCode.clear();
-                    });
+                    if (mounted) {
+                      setState(() {
+                        _userName = null;
+                        _emailOtpSent = false;
+                        _emailNeedsVerification = false;
+                        _email.clear();
+                        _otpCode.clear();
+                      });
+                    }
                   },
             child: const Text('Déconnexion'),
           ),
         ] else ...[
           if (_register) ...[
-            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nom')),
-            TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-mail (facultatif)')),
+            TextField(
+              controller: _name,
+              decoration: const InputDecoration(labelText: 'Nom'),
+            ),
+            TextField(
+              controller: _email,
+              keyboardType: TextInputType.emailAddress,
+              decoration: const InputDecoration(labelText: 'E-mail (facultatif)'),
+            ),
           ],
           TextField(
             controller: _identifier,
@@ -259,38 +307,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                               'password': _password.text,
                             }
                           : {
-                              if (RegExp(r'^[+0-9()\s-]+
-                                  .hasMatch(identifier))
-                                'phone': identifier
-                              else
-                                'username': identifier,
-                              'password': _password.text,
-                            },
-                    );
-                    if (registered &&
-                        isRegistration &&
-                        _email.text.trim().isNotEmpty) {
-                      await _requestEmailOtp();
-                    }
-                  },
-            child: Text(_register ? 'Créer mon compte' : 'Se connecter'),
-          ),
-          TextButton(
-            onPressed: _busy
-                ? null
-                : () => setState(() => _register = !_register),
-            child: Text(_register ? 'J’ai déjà un compte' : 'Créer un compte'),
-          ),
-          OutlinedButton(
-            onPressed: _busy ? null : _google,
-            child: const Text('Continuer avec Google'),
-          ),
-        ],
-      ],
-    ),
-  );
-}
-)
+                              if (RegExp(r'^[+0-9()\s-]+$')
                                   .hasMatch(identifier))
                                 'phone': identifier
                               else
