@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react';
-import { apiRequest } from '../../services/api';
+import { apiRequest, jsonOptions } from '../../services/api';
 
 type DeliveryStatus = 'CONFIRMED' | 'DELIVERING' | 'DELIVERED';
 type DeliveryOrder = {
@@ -39,7 +39,7 @@ const locationState = (driver?: DeliveryOrder['driver']) => {
 };
 const mapUrl = (latitude: number, longitude: number) => `https://www.google.com/maps?q=${latitude},${longitude}`;
 
-export default function DeliveryOperationsModule({ search, canViewDriverLocations }: { search: string; canViewDriverLocations: boolean }) {
+export default function DeliveryOperationsModule({ search, canViewDriverLocations, canAssignDrivers }: { search: string; canViewDriverLocations: boolean; canAssignDrivers: boolean }) {
   const [activeTab, setActiveTab] = useState<DeliveryStatus>('CONFIRMED');
   const [orders, setOrders] = useState<DeliveryOrder[]>([]);
   const [counts, setCounts] = useState<Record<DeliveryStatus, number>>({ CONFIRMED: 0, DELIVERING: 0, DELIVERED: 0 });
@@ -51,6 +51,9 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
   const [to, setTo] = useState('');
   const [drivers, setDrivers] = useState<DeliveryDriver[]>([]);
   const [driversLoading, setDriversLoading] = useState(false);
+  const [assignmentDrafts, setAssignmentDrafts] = useState<Record<string, string>>({});
+  const [assignmentBusyId, setAssignmentBusyId] = useState<string | null>(null);
+  const [assignmentError, setAssignmentError] = useState('');
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -90,18 +93,38 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
     return () => window.clearInterval(interval);
   }, [load]);
   useEffect(() => {
-    if (!canViewDriverLocations) return;
+    if (!canAssignDrivers) return;
     let cancelled = false;
     setDriversLoading(true);
     apiRequest<{ items: DeliveryDriver[] }>('/drivers?status=ACTIVE&page=1&limit=100')
-      .then((result) => { if (!cancelled) setDrivers(result.items.filter((driver) => driver.status === 'ACTIVE')); })
+      .then((result) => { if (!cancelled) setDrivers(result.items.filter((driver) => driver.status === 'ACTIVE' && driver.driverAvailable)); })
       .catch(() => { if (!cancelled) setDrivers([]); })
       .finally(() => { if (!cancelled) setDriversLoading(false); });
     return () => { cancelled = true; };
-  }, [canViewDriverLocations]);
+  }, [canAssignDrivers]);
 
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const unassignedCount = orders.filter((order) => !order.driver).length;
+
+  const saveDriverAssignment = async (order: DeliveryOrder) => {
+    const nextDriverId = assignmentDrafts[order.id] ?? order.driver?.id ?? '';
+    if (nextDriverId === (order.driver?.id ?? '')) return;
+    setAssignmentBusyId(order.id);
+    setAssignmentError('');
+    try {
+      await apiRequest('/orders/' + order.id + '/driver', jsonOptions('PATCH', { driverId: nextDriverId || null }));
+      setAssignmentDrafts((current) => {
+        const next = { ...current };
+        delete next[order.id];
+        return next;
+      });
+      await load();
+    } catch (reason) {
+      setAssignmentError(reason instanceof Error ? reason.message : 'Modification de l’affectation impossible.');
+    } finally {
+      setAssignmentBusyId(null);
+    }
+  };
 
   return (
     <div className="delivery-operations-page">
@@ -163,6 +186,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
           </div>
         </div>
         {error && <div className="error-box">{error}</div>}
+        {assignmentError && <div className="error-box">{assignmentError}</div>}
         {activeTab === 'CONFIRMED' && unassignedCount > 0 && (
           <p className="delivery-attention">{unassignedCount} commande(s) affichée(s) sans livreur sur cette page. L’affectation reste disponible dans le détail des commandes.</p>
         )}
@@ -170,7 +194,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
           orders.length === 0 ? <div className="empty-state"><h3>Aucune livraison</h3><p>Aucune commande ne correspond à cette étape pour le moment.</p></div> :
           <div className="delivery-table-wrap">
             <table className="delivery-operations-table">
-              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th><th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
+              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th>{canAssignDrivers && activeTab !== 'DELIVERED' && <th>Affectation</th>}<th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
               <tbody>
                 {orders.map((order) => (
                   <tr key={order.id}>
@@ -178,6 +202,16 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                     <td>{order.shop?.name ?? '—'}</td>
                     <td>{order.customer?.name ?? '—'}</td>
                     <td>{order.driver ? <><strong>{order.driver.name}</strong><small>{order.driver.phone ?? 'Téléphone non renseigné'}</small></> : <span className="delivery-unassigned">Non affecté</span>}</td>
+                    {canAssignDrivers && activeTab !== 'DELIVERED' && <td>
+                      <div className="delivery-assignment-control">
+                        <select aria-label={'Livreur pour la commande ' + shortId(order.id)} value={assignmentDrafts[order.id] ?? order.driver?.id ?? ''} disabled={assignmentBusyId === order.id || loading || driversLoading} onChange={(event) => setAssignmentDrafts((current) => ({ ...current, [order.id]: event.target.value }))}>
+                          <option value="">Non affecté</option>
+                          {order.driver && !drivers.some((driver) => driver.id === order.driver?.id) && <option value={order.driver.id} disabled>{order.driver.name} · indisponible</option>}
+                          {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}{driver.phone ? ' · ' + driver.phone : ''}</option>)}
+                        </select>
+                        <button type="button" className="delivery-assignment-save" disabled={assignmentBusyId === order.id || loading || (assignmentDrafts[order.id] ?? order.driver?.id ?? '') === (order.driver?.id ?? '')} onClick={() => void saveDriverAssignment(order)}>{assignmentBusyId === order.id ? 'Enregistrement…' : 'Appliquer'}</button>
+                      </div>
+                    </td>}
                     <td>
                       {activeTab === 'DELIVERED' ? <span className="delivery-gps-muted">Suivi clôturé</span> :
                         !canViewDriverLocations ? <span className="delivery-gps-muted">Accès restreint</span> :

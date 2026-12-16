@@ -1987,3 +1987,11 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .delivery-filter-reset{min-height:39px;white-space:nowrap}
 @media(max-width:1050px){.delivery-advanced-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-search{grid-column:1/-1}.delivery-filter-reset{justify-self:start}}
 @media(max-width:520px){.delivery-advanced-filters{grid-template-columns:1fr;padding:11px}.delivery-filter-search{grid-column:auto}.delivery-filter-reset{width:100%}}
+
+
+/* Inline delivery assignment controls — compact, separated and responsive. */
+.delivery-assignment-control{display:grid;gap:6px;min-width:150px;max-width:190px}
+.delivery-assignment-control select{width:100%;min-width:0;padding:7px 9px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.68rem}
+.delivery-assignment-save{justify-self:start;padding:6px 10px;border:1px solid #d8e2d5;border-radius:8px;background:#f4f8f2;color:var(--sg-forest);font-size:.66rem;font-weight:750;cursor:pointer}
+.delivery-assignment-save:hover:not(:disabled){background:#eaf2e7;border-color:#b9cbb5}
+.delivery-assignment-save:disabled{opacity:.45;cursor:not-allowed}
