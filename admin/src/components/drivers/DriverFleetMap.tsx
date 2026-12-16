@@ -100,20 +100,6 @@ export default function DriverFleetMap() {
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
-    const frame = mapFrameRef.current;
-    if (!frame) return;
-    // React peut enregistrer les événements wheel avec une stratégie passive
-    // au niveau racine. Un écouteur natif non passif garantit preventDefault.
-    const handleWheel = (event: WheelEvent) => {
-      event.preventDefault();
-      event.stopPropagation();
-      changeZoom(event.deltaY < 0 ? 1 : -1);
-    };
-    frame.addEventListener('wheel', handleWheel, { passive: false });
-    return () => frame.removeEventListener('wheel', handleWheel);
-  }, [changeZoom]);
-
-  useEffect(() => {
     const interval = window.setInterval(() => { void load(); }, 60_000);
     return () => window.clearInterval(interval);
   }, [load]);
@@ -191,6 +177,20 @@ export default function DriverFleetMap() {
       };
     });
   }, []);
+
+  useEffect(() => {
+    const frame = mapFrameRef.current;
+    if (!frame) return;
+    // React peut enregistrer les événements wheel avec une stratégie passive
+    // au niveau racine. Un écouteur natif non passif garantit preventDefault.
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      changeZoom(event.deltaY < 0 ? 1 : -1);
+    };
+    frame.addEventListener('wheel', handleWheel, { passive: false });
+    return () => frame.removeEventListener('wheel', handleWheel);
+  }, [changeZoom]);
 
   const centerWorld = { x: mapView.x, y: mapView.y };
   const minTileX = Math.floor((centerWorld.x - VIEW_WIDTH / 2) / TILE_SIZE);
