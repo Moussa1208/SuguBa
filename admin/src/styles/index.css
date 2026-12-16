@@ -2028,3 +2028,27 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .delivery-fleet-summary-metrics strong{color:var(--sg-forest);font-size:1.35rem;line-height:1.15}
 .delivery-fleet-summary-note{margin:0;color:#879188;font-size:.65rem;line-height:1.45}
 @media(max-width:700px){.delivery-fleet-summary-heading{align-items:flex-start;flex-direction:column}.delivery-fleet-summary-heading .ghost-btn{width:100%;white-space:normal}.delivery-fleet-summary-metrics{grid-template-columns:1fr}}
+
+/* COD collection detail: protect long identifiers and names from squeezing the close action. */
+.cash-detail-heading {
+  flex-wrap: wrap;
+}
+.cash-detail-heading > div {
+  flex: 1 1 240px;
+  min-width: 0;
+}
+.cash-detail-heading h3,
+.cash-detail-heading .muted {
+  overflow-wrap: anywhere;
+}
+.cash-detail-heading > button {
+  flex: 0 0 auto;
+  align-self: flex-start;
+}
+.cash-detail-metrics > div {
+  min-width: 0;
+}
+.cash-detail-metrics strong {
+  overflow-wrap: anywhere;
+  font-variant-numeric: tabular-nums;
+}
