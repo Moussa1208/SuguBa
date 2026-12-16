@@ -318,7 +318,20 @@ export const orderListQuerySchema = z.object({
   status: z.nativeEnum(OrderStatus).optional(),
   customerOnly: z.preprocess((value) => value === 'true' || value === true, z.boolean()).optional().default(false),
   shopId: z.string().uuid().optional(),
+  driverId: z.string().uuid().optional(),
+  from: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  to: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
   q: z.string().trim().max(100).optional(),
+}).superRefine((value, ctx) => {
+  if (value.from && Number.isNaN(Date.parse(`${value.from}T00:00:00.000Z`))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['from'], message: 'Date de début invalide.' });
+  }
+  if (value.to && Number.isNaN(Date.parse(`${value.to}T00:00:00.000Z`))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'Date de fin invalide.' });
+  }
+  if (value.from && value.to && value.from > value.to) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'La date de fin doit être postérieure ou égale à la date de début.' });
+  }
 });
 
 export const dashboardQuerySchema = z.object({

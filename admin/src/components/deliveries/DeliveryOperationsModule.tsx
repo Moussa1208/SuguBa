@@ -14,6 +14,7 @@ type DeliveryOrder = {
   driver?: { id: string; name: string; phone: string | null; driverLastLatitude?: number | null; driverLastLongitude?: number | null; driverLocationUpdatedAt?: string | null } | null;
 };
 type OrdersResult = { items: DeliveryOrder[]; total: number; page: number; limit: number };
+type DeliveryDriver = { id: string; name: string; phone: string | null; status: string; driverAvailable: boolean };
 
 const tabs: Array<{ id: DeliveryStatus; label: string; description: string }> = [
   { id: 'CONFIRMED', label: 'À organiser', description: 'Commandes confirmées en attente de prise en charge.' },
@@ -45,6 +46,11 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [lastRefreshedAt, setLastRefreshedAt] = useState<Date | null>(null);
+  const [driverId, setDriverId] = useState('');
+  const [from, setFrom] = useState('');
+  const [to, setTo] = useState('');
+  const [drivers, setDrivers] = useState<DeliveryDriver[]>([]);
+  const [driversLoading, setDriversLoading] = useState(false);
 
   const load = useCallback(async () => {
     setLoading(true);
@@ -54,6 +60,9 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
       const results = await Promise.all(tabs.map(async (tab) => {
         const params = new URLSearchParams({ status: tab.id, page: '1', limit: '50' });
         if (query) params.set('q', query);
+        if (driverId) params.set('driverId', driverId);
+        if (from) params.set('from', from);
+        if (to) params.set('to', to);
         const result = await apiRequest<OrdersResult>(`/orders?${params.toString()}`);
         return { status: tab.id, result };
       }));
@@ -73,13 +82,23 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
     } finally {
       setLoading(false);
     }
-  }, [activeTab, search]);
+  }, [activeTab, search, driverId, from, to]);
 
   useEffect(() => { void load(); }, [load]);
   useEffect(() => {
     const interval = window.setInterval(() => { void load(); }, 60_000);
     return () => window.clearInterval(interval);
   }, [load]);
+  useEffect(() => {
+    if (!canViewDriverLocations) return;
+    let cancelled = false;
+    setDriversLoading(true);
+    apiRequest<{ items: DeliveryDriver[] }>('/drivers?status=ACTIVE&page=1&limit=100')
+      .then((result) => { if (!cancelled) setDrivers(result.items.filter((driver) => driver.status === 'ACTIVE')); })
+      .catch(() => { if (!cancelled) setDrivers([]); })
+      .finally(() => { if (!cancelled) setDriversLoading(false); });
+    return () => { cancelled = true; };
+  }, [canViewDriverLocations]);
 
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const unassignedCount = orders.filter((order) => !order.driver).length;
@@ -114,6 +133,24 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
       </section>
 
       <section className="panel content-panel delivery-operations-list">
+        <div className="delivery-advanced-filters" aria-label="Filtres des livraisons">
+          <label className="delivery-filter-search">Recherche
+            <input type="search" value={search} readOnly placeholder="Recherche globale depuis la barre principale" aria-label="Recherche globale des commandes" />
+          </label>
+          {canViewDriverLocations && <label>Livreur
+            <select value={driverId} onChange={(event) => setDriverId(event.target.value)} disabled={driversLoading}>
+              <option value="">Tous les livreurs</option>
+              {drivers.map((driver) => <option key={driver.id} value={driver.id}>{driver.name}{driver.phone ? ` · ${driver.phone}` : ''}</option>)}
+            </select>
+          </label>}
+          <label>Du
+            <input type="date" value={from} max={to || undefined} onChange={(event) => setFrom(event.target.value)} />
+          </label>
+          <label>Au
+            <input type="date" value={to} min={from || undefined} onChange={(event) => setTo(event.target.value)} />
+          </label>
+          <button type="button" className="ghost-btn delivery-filter-reset" onClick={() => { setDriverId(''); setFrom(''); setTo(''); }} disabled={!driverId && !from && !to}>Réinitialiser</button>
+        </div>
         <div className="panel-header">
           <div>
             <p className="small-label">Suivi opérationnel</p>
@@ -166,7 +203,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
           </div>
         }
       </section>
-      <p className="delivery-operations-footnote">Les affectations et les changements de statut restent centralisés dans le module Commandes. Cette vue est dédiée au suivi des opérations de livraison. Les positions GPS sont actualisées automatiquement chaque minute lorsque votre compte dispose du droit de consultation des livreurs.</p>
+      <p className="delivery-operations-footnote">Les filtres de période portent sur la date de création de la commande. Les affectations et les changements de statut restent centralisés dans le module Commandes. Cette vue est dédiée au suivi des opérations de livraison. Les positions GPS sont actualisées automatiquement chaque minute lorsque votre compte dispose du droit de consultation des livreurs.</p>
     </div>
   );
 }

@@ -1978,3 +1978,12 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
  .drivers-view-switch{display:grid;grid-template-columns:1fr}
  .drivers-view-tab{width:100%}
 }
+
+/* Delivery advanced filters — compact, aligned controls with safe wrapping. */
+.delivery-advanced-filters{display:grid;grid-template-columns:minmax(210px,1.6fr) minmax(190px,1.2fr) repeat(2,minmax(145px,.8fr)) auto;align-items:end;gap:11px;margin:0 0 18px;padding:14px;border:1px solid var(--sg-border);border-radius:13px;background:#fafbf8}
+.delivery-advanced-filters label{display:grid;gap:6px;min-width:0;color:var(--sg-muted);font-size:.68rem;font-weight:700}
+.delivery-advanced-filters input,.delivery-advanced-filters select{width:100%;min-width:0;min-height:39px;padding:8px 10px;border:1px solid var(--sg-border);border-radius:9px;background:#fff;color:var(--sg-ink);font:inherit;font-size:.75rem}
+.delivery-advanced-filters input:focus,.delivery-advanced-filters select:focus{outline:2px solid #c49a5555;border-color:#b99a62}
+.delivery-filter-reset{min-height:39px;white-space:nowrap}
+@media(max-width:1050px){.delivery-advanced-filters{grid-template-columns:repeat(2,minmax(0,1fr))}.delivery-filter-search{grid-column:1/-1}.delivery-filter-reset{justify-self:start}}
+@media(max-width:520px){.delivery-advanced-filters{grid-template-columns:1fr;padding:11px}.delivery-filter-search{grid-column:auto}.delivery-filter-reset{width:100%}}
