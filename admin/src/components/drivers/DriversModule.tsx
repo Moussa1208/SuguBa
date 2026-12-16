@@ -283,7 +283,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
                 <article className="driver-audit-row" key={audit.id}>
                   <span className="driver-audit-marker" aria-hidden="true" />
                   <div>
-                    <strong>{driverAuditLabels[audit.action] || audit.action.replaceAll('_', ' ').toLowerCase()}</strong>
+                    <strong>{driverAuditLabels[audit.action] || audit.action.replace(/_/g, ' ').toLowerCase()}</strong>
                     <small>{audit.actor.name} · {formatDate(audit.createdAt)}</small>
                   </div>
                 </article>
