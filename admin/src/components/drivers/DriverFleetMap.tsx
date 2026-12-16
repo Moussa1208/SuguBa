@@ -20,6 +20,9 @@ const VIEW_WIDTH = 900;
 const VIEW_HEIGHT = 500;
 const MIN_ZOOM = 7;
 const MAX_ZOOM = 18;
+// Enveloppe géographique indicative du Mali : évite qu'un GPS de simulateur
+// positionné par défaut à l'étranger déplace toute la carte de la flotte.
+const MALI_BOUNDS = { minLatitude: 10.1, maxLatitude: 25.1, minLongitude: -12.5, maxLongitude: 4.3 };
 
 function clamp(value: number, min: number, max: number) {
   return Math.min(max, Math.max(min, value));
@@ -32,6 +35,13 @@ function worldPoint(latitude: number, longitude: number, zoom: number) {
     x: ((longitude + 180) / 360) * scale,
     y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
   };
+}
+function isWithinMali(driver: FleetDriver) {
+  const latitude = driver.driverLastLatitude;
+  const longitude = driver.driverLastLongitude;
+  return latitude != null && longitude != null
+    && latitude >= MALI_BOUNDS.minLatitude && latitude <= MALI_BOUNDS.maxLatitude
+    && longitude >= MALI_BOUNDS.minLongitude && longitude <= MALI_BOUNDS.maxLongitude;
 }
 function isFresh(driver: FleetDriver, now: number) {
   if (driver.driverLastLatitude == null || driver.driverLastLongitude == null || !driver.driverLocationUpdatedAt) return false;
@@ -94,17 +104,19 @@ export default function DriverFleetMap() {
   }, [load]);
 
   const freshDrivers = useMemo(() => drivers.filter((driver) => isFresh(driver, now)), [drivers, now]);
-  const availableFresh = freshDrivers.filter((driver) => driver.driverAvailable);
+  const maliDrivers = freshDrivers.filter(isWithinMali);
+  const outsideMaliCount = freshDrivers.length - maliDrivers.length;
+  const availableFresh = maliDrivers.filter((driver) => driver.driverAvailable);
   const staleCount = drivers.filter((driver) => driver.driverLastLatitude != null && !isFresh(driver, now)).length;
 
   const defaultView = useMemo(() => {
-    if (!freshDrivers.length) {
+    if (!maliDrivers.length) {
       const fallback = worldPoint(12.6392, -8.0029, 13);
       return { x: fallback.x, y: fallback.y, zoom: 13 };
     }
     let chosenZoom = MIN_ZOOM;
     for (let candidate = 15; candidate >= MIN_ZOOM; candidate -= 1) {
-      const projected = freshDrivers.map((driver) => worldPoint(
+      const projected = maliDrivers.map((driver) => worldPoint(
         driver.driverLastLatitude as number,
         driver.driverLastLongitude as number,
         candidate,
@@ -117,7 +129,7 @@ export default function DriverFleetMap() {
         break;
       }
     }
-    const projected = freshDrivers.map((driver) => worldPoint(
+    const projected = maliDrivers.map((driver) => worldPoint(
       driver.driverLastLatitude as number,
       driver.driverLastLongitude as number,
       chosenZoom,
@@ -129,17 +141,17 @@ export default function DriverFleetMap() {
       y: (Math.min(...ys) + Math.max(...ys)) / 2,
       zoom: chosenZoom,
     };
-  }, [freshDrivers]);
+  }, [maliDrivers]);
 
   useEffect(() => {
     if (!hasInteracted) setMapView(defaultView);
   }, [defaultView, hasInteracted]);
 
   useEffect(() => {
-    if (selectedDriverId && !freshDrivers.some((driver) => driver.id === selectedDriverId)) {
+    if (selectedDriverId && !maliDrivers.some((driver) => driver.id === selectedDriverId)) {
       setSelectedDriverId(null);
     }
-  }, [freshDrivers, selectedDriverId]);
+  }, [maliDrivers, selectedDriverId]);
 
   const centerOnDriver = useCallback((driver: FleetDriver) => {
     if (driver.driverLastLatitude == null || driver.driverLastLongitude == null) return;
@@ -174,7 +186,7 @@ export default function DriverFleetMap() {
     }
   }
 
-  const selectedDriver = freshDrivers.find((driver) => driver.id === selectedDriverId) ?? null;
+  const selectedDriver = maliDrivers.find((driver) => driver.id === selectedDriverId) ?? null;
 
   return (
     <section className="driver-fleet-map panel content-panel" aria-label="Carte des livreurs actifs">
@@ -184,11 +196,12 @@ export default function DriverFleetMap() {
       </div>
       <div className="driver-fleet-kpis">
         <div><strong>{total}</strong><span>Comptes actifs</span></div>
-        <div><strong>{freshDrivers.length}</strong><span>Positions récentes</span></div>
+        <div><strong>{maliDrivers.length}</strong><span>Positions récentes au Mali</span></div>
         <div><strong>{availableFresh.length}</strong><span>Disponibles avec GPS récent</span></div>
         <div><strong>{staleCount}</strong><span>Positions anciennes</span></div>
       </div>
       {error && <div className="error-box">{error}</div>}
+      {outsideMaliCount > 0 && <div className="warning-box" role="status">{outsideMaliCount} position(s) GPS récente(s) hors de la zone géographique du Mali ne sont pas affichées. Vérifiez le réglage de localisation du téléphone ou du simulateur concerné.</div>}
       {loading && drivers.length === 0 ? <div className="empty-state"><p>Chargement des positions…</p></div> : (
         <div className="driver-fleet-map-layout">
           <div className="driver-fleet-map-frame">
@@ -233,7 +246,7 @@ export default function DriverFleetMap() {
             >
               <rect width={VIEW_WIDTH} height={VIEW_HEIGHT} fill="#edf0e9" />
               {tiles.map((tile) => <image key={tile.key} href={tile.url} x={tile.x} y={tile.y} width={TILE_SIZE} height={TILE_SIZE} />)}
-              {freshDrivers.map((driver, index) => {
+              {maliDrivers.map((driver, index) => {
                 const point = worldPoint(driver.driverLastLatitude as number, driver.driverLastLongitude as number, mapView.zoom);
                 const x = point.x - centerWorld.x + VIEW_WIDTH / 2;
                 const y = point.y - centerWorld.y + VIEW_HEIGHT / 2;
@@ -279,11 +292,11 @@ export default function DriverFleetMap() {
               </div>
             )}
             <div className="driver-fleet-map-attribution">© OpenStreetMap contributors</div>
-            {freshDrivers.length === 0 && <div className="driver-fleet-map-empty">Aucune position récente à afficher</div>}
+            {maliDrivers.length === 0 && <div className="driver-fleet-map-empty">Aucune position GPS récente au Mali. La carte reste centrée sur Bamako.</div>}
           </div>
           <aside className="driver-fleet-list">
-            <div className="driver-fleet-list-heading"><strong>Positions reçues</strong><span>{freshDrivers.length}</span></div>
-            {freshDrivers.length ? freshDrivers.map((driver, index) => (
+            <div className="driver-fleet-list-heading"><strong>Positions reçues</strong><span>{maliDrivers.length}</span></div>
+            {maliDrivers.length ? maliDrivers.map((driver, index) => (
               <button
                 type="button"
                 key={driver.id}
@@ -294,7 +307,7 @@ export default function DriverFleetMap() {
                 <span className={driver.driverAvailable ? 'driver-fleet-number available' : 'driver-fleet-number unavailable'}>{index + 1}</span>
                 <span className="driver-fleet-list-item-details"><strong>{driver.name}</strong><small>{driver.phone || 'Téléphone non renseigné'} · {formatAge(driver.driverLocationUpdatedAt)}</small><span className={driver.driverAvailable ? 'driver-fleet-state available' : 'driver-fleet-state unavailable'}>{driver.driverAvailable ? 'Disponible' : 'Indisponible'}</span></span>
               </button>
-            )) : <p className="helper-text">Les livreurs actifs apparaîtront ici dès qu’une position GPS récente sera reçue.</p>}
+            )) : <p className="helper-text">Les livreurs actifs apparaîtront ici dès qu’une position GPS récente au Mali sera reçue.</p>}
           </aside>
         </div>
       )}
