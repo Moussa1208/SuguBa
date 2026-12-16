@@ -147,10 +147,9 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                           const gps = locationState(order.driver);
                           const latitude = order.driver.driverLastLatitude;
                           const longitude = order.driver.driverLastLongitude;
-                          const hasCoordinates = latitude != null && longitude != null;
                           return <div className="delivery-gps-cell">
                             <span className={`delivery-gps-status ${gps.tone}`}>{gps.label}</span>
-                            {hasCoordinates && <a href={mapUrl(latitude, longitude)} target="_blank" rel="noreferrer" className="delivery-map-link">Voir la carte</a>}
+                            {latitude != null && longitude != null && <a href={mapUrl(latitude, longitude)} target="_blank" rel="noreferrer" className="delivery-map-link">Voir la carte</a>}
                             {order.driver.driverLocationUpdatedAt && <small>{date(order.driver.driverLocationUpdatedAt)}</small>}
                           </div>;
                         })()}
