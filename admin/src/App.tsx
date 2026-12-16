@@ -1171,7 +1171,7 @@ function App() {
         )}
 
         {section === 'deliveries' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') && (
-          <DeliveryOperationsModule search={search} />
+          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} />
         )}
 
         {section === 'orders' && (
