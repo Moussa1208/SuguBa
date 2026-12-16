@@ -274,7 +274,7 @@ export class DeliveryService {
           order: { select: { id: true, status: true, paymentMethod: true, totalAmount: true, paidAt: true,
             shop: { select: { name: true } }, commission: { select: { netMerchantAmount: true, netPlatformAmount: true } } } },
           driver: { select: { id: true, name: true } },
-          adjustments: { select: { amount: true, createdAt: true } },
+          adjustments: { select: { amount: true, currency: true, createdAt: true } },
           ledgerEntries: { select: { journalId: true, type: true, account: true, direction: true, amount: true, currency: true } },
         },
       }),
@@ -288,13 +288,56 @@ export class DeliveryService {
       const declared = adjusted - adjustmentTotal;
       const remitted = Number(collection.remittedAmount ?? 0);
       const findings: string[] = [];
+      const declarationStatuses = ['DECLARED', 'PARTIAL', 'DISPUTED', 'VERIFIED', 'REMITTED'];
+      const verifiedStatuses = ['VERIFIED', 'REMITTED'];
       if (collection.order.paymentMethod !== 'CASH_ON_DELIVERY') findings.push('La commande n’est pas en paiement COD.');
       if (Math.abs(Number(collection.order.totalAmount) - expected) > 0) findings.push('Le montant attendu diffère du total de la commande.');
+      if (collection.currency !== 'XOF') findings.push('La collecte utilise une devise différente du FCFA (XOF).');
       if (adjusted < 0 || adjusted > expected) findings.push('Le montant ajusté est hors limites.');
-      if (collection.status === 'REMITTED' && remitted !== expected) findings.push('Le montant remis ne correspond pas au montant attendu.');
-      if (collection.status !== 'REMITTED' && remitted !== 0) findings.push('Un montant remis existe alors que le statut n’est pas REMITTED.');
-      if (collection.status === 'REMITTED' && !collection.order.paidAt) findings.push('Collecte remise mais commande non marquée payée.');
+      if (declarationStatuses.includes(collection.status) && collection.order.status !== OrderStatus.DELIVERED) {
+        findings.push('Une collecte déclarée ou traitée est associée à une commande qui n’est pas livrée.');
+      }
+      if (declarationStatuses.includes(collection.status) && !collection.declaredAt) {
+        findings.push('Date de déclaration de la collecte absente.');
+      }
+      if (collection.status === 'PENDING' && (collection.declaredAt || adjusted !== 0)) {
+        findings.push('Une collecte en attente contient déjà des données de déclaration.');
+      }
+      if (collection.status === 'PARTIAL' && !(adjusted > 0 && adjusted < expected)) {
+        findings.push('Le montant d’une collecte partielle doit être strictement compris entre zéro et le montant attendu.');
+      }
+      if (['DECLARED', 'VERIFIED', 'REMITTED'].includes(collection.status) && adjusted !== expected) {
+        findings.push('Le montant déclaré ne correspond pas au montant attendu pour ce statut.');
+      }
+      if (collection.status === 'DISPUTED' && !(adjusted > 0 && adjusted <= expected)) {
+        findings.push('Le montant d’une collecte litigieuse est absent ou hors limites.');
+      }
+      if (verifiedStatuses.includes(collection.status)) {
+        if (!collection.verifiedAt || !collection.verifiedById) {
+          findings.push('Traçabilité de vérification incomplète : date ou administrateur absent.');
+        }
+      } else if (collection.verifiedAt || collection.verifiedById) {
+        findings.push('Des métadonnées de vérification existent avant le statut VERIFIED.');
+      }
+      if (collection.status === 'DISPUTED' && (!collection.disputedAt || !collection.disputedById)) {
+        findings.push('Traçabilité du litige incomplète : date ou administrateur absent.');
+      }
+      if (collection.status === 'REMITTED') {
+        if (remitted !== expected) findings.push('Le montant remis ne correspond pas au montant attendu.');
+        if (!collection.remittedAt || !collection.receivedById) {
+          findings.push('Traçabilité de remise incomplète : date ou réceptionnaire absent.');
+        }
+        if (!collection.order.paidAt) findings.push('Collecte remise mais commande non marquée payée.');
+      } else {
+        if (remitted !== 0) findings.push('Un montant remis existe alors que le statut n’est pas REMITTED.');
+        if (collection.remittedAt || collection.receivedById) {
+          findings.push('Des métadonnées de remise existent avant le statut REMITTED.');
+        }
+      }
       if (collection.status !== 'REMITTED' && collection.order.paidAt) findings.push('Commande marquée payée sans collecte remise.');
+      if (collection.adjustments.some((item) => item.currency !== collection.currency || item.currency !== 'XOF')) {
+        findings.push('Une régularisation utilise une devise incohérente avec la collecte.');
+      }
 
       const groups = new Map<string, typeof collection.ledgerEntries>();
       for (const entry of collection.ledgerEntries) {
