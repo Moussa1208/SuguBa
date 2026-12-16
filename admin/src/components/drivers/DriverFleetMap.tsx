@@ -71,6 +71,7 @@ export default function DriverFleetMap() {
   const [hasInteracted, setHasInteracted] = useState(false);
   const [selectedDriverId, setSelectedDriverId] = useState<string | null>(null);
   const dragRef = useRef<DragState | null>(null);
+  const mapFrameRef = useRef<HTMLDivElement | null>(null);
 
   const load = useCallback(async () => {
     setError('');
@@ -98,6 +99,20 @@ export default function DriverFleetMap() {
   }, []);
 
   useEffect(() => { void load(); }, [load]);
+  useEffect(() => {
+    const frame = mapFrameRef.current;
+    if (!frame) return;
+    // React peut enregistrer les événements wheel avec une stratégie passive
+    // au niveau racine. Un écouteur natif non passif garantit preventDefault.
+    const handleWheel = (event: WheelEvent) => {
+      event.preventDefault();
+      event.stopPropagation();
+      changeZoom(event.deltaY < 0 ? 1 : -1);
+    };
+    frame.addEventListener('wheel', handleWheel, { passive: false });
+    return () => frame.removeEventListener('wheel', handleWheel);
+  }, [changeZoom]);
+
   useEffect(() => {
     const interval = window.setInterval(() => { void load(); }, 60_000);
     return () => window.clearInterval(interval);
@@ -215,16 +230,7 @@ export default function DriverFleetMap() {
       {outsideMaliCount > 0 && <div className="warning-box" role="status">{outsideMaliCount} position(s) GPS récente(s) hors de la zone géographique du Mali ne sont pas affichées. Vérifiez le réglage de localisation du téléphone ou du simulateur concerné.</div>}
       {loading && drivers.length === 0 ? <div className="empty-state"><p>Chargement des positions…</p></div> : (
         <div className="driver-fleet-map-layout">
-          <div
-            className="driver-fleet-map-frame"
-            onWheelCapture={(event) => {
-              // Intercepte la molette dès que le pointeur est dans le cadre,
-              // même au-dessus des contrôles ou de la fiche d'un livreur.
-              event.preventDefault();
-              event.stopPropagation();
-              changeZoom(event.deltaY < 0 ? 1 : -1);
-            }}
-          >
+          <div ref={mapFrameRef} className="driver-fleet-map-frame">
             <svg
               className="driver-fleet-map-canvas"
               viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`}
