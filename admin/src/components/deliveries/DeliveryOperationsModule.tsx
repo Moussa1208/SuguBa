@@ -8,6 +8,7 @@ type DeliveryOrder = {
   paymentMethod: string;
   totalAmount: number | string;
   createdAt: string;
+  updatedAt: string;
   deliveredAt?: string | null;
   shop?: { id: string; name: string } | null;
   customer?: { id: string; name: string } | null;
@@ -29,6 +30,25 @@ const date = (value?: string | null) => {
   return Number.isNaN(parsed.getTime()) ? '—' : new Intl.DateTimeFormat('fr-FR', { dateStyle: 'medium', timeStyle: 'short' }).format(parsed);
 };
 const shortId = (value: string) => value.slice(0, 8).toUpperCase();
+const PENDING_ATTENTION_MS = 30 * 60_000;
+const DELIVERY_INACTIVITY_MS = 60 * 60_000;
+type DeliveryAttention = { label: string; detail: string; tone: 'warning' | 'critical' };
+const getDeliveryAttention = (order: DeliveryOrder, now: number): DeliveryAttention | null => {
+  if (order.status === 'CONFIRMED' && !order.driver) {
+    const age = now - new Date(order.createdAt).getTime();
+    if (Number.isFinite(age) && age >= PENDING_ATTENTION_MS) {
+      return { label: 'Sans livreur', detail: 'Commande confirmée depuis plus de 30 min', tone: 'warning' };
+    }
+  }
+  if (order.status === 'DELIVERING') {
+    if (!order.driver) return { label: 'Livreur manquant', detail: 'Livraison en cours sans livreur associé', tone: 'critical' };
+    const age = now - new Date(order.updatedAt).getTime();
+    if (Number.isFinite(age) && age >= DELIVERY_INACTIVITY_MS) {
+      return { label: 'À vérifier', detail: 'Aucune mise à jour depuis plus de 60 min', tone: 'warning' };
+    }
+  }
+  return null;
+};
 const locationState = (driver?: DeliveryOrder['driver']) => {
   if (!driver || driver.driverLastLatitude == null || driver.driverLastLongitude == null || !driver.driverLocationUpdatedAt) return { label: 'Aucune position', tone: 'none' as const };
   const updatedAt = new Date(driver.driverLocationUpdatedAt);
@@ -105,6 +125,9 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
 
   const selectedTab = tabs.find((tab) => tab.id === activeTab) ?? tabs[0];
   const unassignedCount = orders.filter((order) => !order.driver).length;
+  const attentionOrders = orders
+    .map((order) => ({ order, attention: getDeliveryAttention(order, Date.now()) }))
+    .filter((entry): entry is { order: DeliveryOrder; attention: DeliveryAttention } => entry.attention !== null);
 
   const saveDriverAssignment = async (order: DeliveryOrder) => {
     const nextDriverId = assignmentDrafts[order.id] ?? order.driver?.id ?? '';
@@ -187,14 +210,30 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
         </div>
         {error && <div className="error-box">{error}</div>}
         {assignmentError && <div className="error-box">{assignmentError}</div>}
+        {activeTab !== 'DELIVERED' && attentionOrders.length > 0 && (
+          <section className="delivery-attention-panel" aria-live="polite" aria-label="Alertes opérationnelles">
+            <div className="delivery-attention-heading">
+              <strong>{attentionOrders.length} situation(s) à vérifier</strong>
+              <span>Sur les {orders.length} commande(s) affichée(s)</span>
+            </div>
+            <ul>
+              {attentionOrders.slice(0, 4).map(({ order, attention }) => (
+                <li key={order.id} className={attention.tone}>
+                  <span><strong>#{shortId(order.id)} · {attention.label}</strong><small>{attention.detail}</small></span>
+                </li>
+              ))}
+            </ul>
+            {attentionOrders.length > 4 && <p>{attentionOrders.length - 4} autre(s) situation(s) à vérifier dans cette liste.</p>}
+          </section>
+        )}
         {activeTab === 'CONFIRMED' && unassignedCount > 0 && (
-          <p className="delivery-attention">{unassignedCount} commande(s) affichée(s) sans livreur sur cette page. L’affectation reste disponible dans le détail des commandes.</p>
+          <p className="delivery-attention-note">{unassignedCount} commande(s) affichée(s) sans livreur, tous délais confondus.</p>
         )}
         {loading ? <div className="empty-state"><p>Chargement des livraisons…</p></div> :
           orders.length === 0 ? <div className="empty-state"><h3>Aucune livraison</h3><p>Aucune commande ne correspond à cette étape pour le moment.</p></div> :
           <div className="delivery-table-wrap">
             <table className="delivery-operations-table">
-              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th>{canAssignDrivers && activeTab !== 'DELIVERED' && <th>Affectation</th>}<th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
+              <thead><tr><th>Commande</th><th>Boutique</th><th>Client</th><th>Livreur</th>{canAssignDrivers && activeTab !== 'DELIVERED' && <th>Affectation</th>}{activeTab !== 'DELIVERED' && <th>Vigilance</th>}<th>Position GPS</th><th>Paiement</th><th>Montant</th><th>{activeTab === 'DELIVERED' ? 'Livrée le' : 'Créée le'}</th></tr></thead>
               <tbody>
                 {orders.map((order) => (
                   <tr key={order.id}>
@@ -211,6 +250,14 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                         </select>
                         <button type="button" className="delivery-assignment-save" disabled={assignmentBusyId === order.id || loading || (assignmentDrafts[order.id] ?? order.driver?.id ?? '') === (order.driver?.id ?? '')} onClick={() => void saveDriverAssignment(order)}>{assignmentBusyId === order.id ? 'Enregistrement…' : 'Appliquer'}</button>
                       </div>
+                    </td>}
+                    {activeTab !== 'DELIVERED' && <td>
+                      {(() => {
+                        const attention = getDeliveryAttention(order, Date.now());
+                        return attention
+                          ? <span className={'delivery-attention-tag ' + attention.tone}>{attention.label}</span>
+                          : <span className="delivery-gps-muted">Normal</span>;
+                      })()}
                     </td>}
                     <td>
                       {activeTab === 'DELIVERED' ? <span className="delivery-gps-muted">Suivi clôturé</span> :
@@ -237,7 +284,7 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
           </div>
         }
       </section>
-      <p className="delivery-operations-footnote">Les filtres de période portent sur la date de création de la commande. Les affectations et les changements de statut restent centralisés dans le module Commandes. Cette vue est dédiée au suivi des opérations de livraison. Les positions GPS sont actualisées automatiquement chaque minute lorsque votre compte dispose du droit de consultation des livreurs.</p>
+      <p className="delivery-operations-footnote">Les filtres de période portent sur la date de création de la commande. Les seuils de vigilance sont indicatifs : 30 min pour une commande confirmée sans livreur, 60 min sans mise à jour pour une livraison en cours. Ils ne remplacent pas les délais contractuels. Les affectations et changements de statut restent soumis aux règles du serveur. Les positions GPS sont actualisées automatiquement chaque minute lorsque votre compte dispose du droit de consultation des livreurs.</p>
     </div>
   );
 }

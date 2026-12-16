@@ -1995,3 +1995,22 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .delivery-assignment-save{justify-self:start;padding:6px 10px;border:1px solid #d8e2d5;border-radius:8px;background:#f4f8f2;color:var(--sg-forest);font-size:.66rem;font-weight:750;cursor:pointer}
 .delivery-assignment-save:hover:not(:disabled){background:#eaf2e7;border-color:#b9cbb5}
 .delivery-assignment-save:disabled{opacity:.45;cursor:not-allowed}
+
+
+/* Operational attention: clear hierarchy without crowding the delivery table. */
+.delivery-attention-panel{display:grid;gap:9px;margin:0 0 14px;padding:13px 15px;border:1px solid #ead9b5;border-radius:13px;background:#fffaf1}
+.delivery-attention-heading{display:flex;align-items:baseline;justify-content:space-between;gap:10px;flex-wrap:wrap}
+.delivery-attention-heading strong{color:#76551e;font-size:.78rem}
+.delivery-attention-heading span,.delivery-attention-panel>p{margin:0;color:#8a7755;font-size:.68rem}
+.delivery-attention-panel ul{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px;margin:0;padding:0;list-style:none}
+.delivery-attention-panel li{min-width:0;padding:9px 10px;border:1px solid #f0e5cf;border-radius:9px;background:rgba(255,255,255,.78)}
+.delivery-attention-panel li strong,.delivery-attention-panel li small{display:block;overflow-wrap:anywhere}
+.delivery-attention-panel li strong{color:#76551e;font-size:.7rem}
+.delivery-attention-panel li small{margin-top:3px;color:#8a7755;font-size:.64rem;line-height:1.4}
+.delivery-attention-panel li.critical{border-color:#efc9c5;background:#fff7f6}
+.delivery-attention-panel li.critical strong{color:#a43e35}
+.delivery-attention-tag{display:inline-flex;max-width:145px;padding:5px 8px;border-radius:999px;font-size:.64rem;font-weight:750;line-height:1.3}
+.delivery-attention-tag.warning{background:#fff3d9;color:#805d25}
+.delivery-attention-tag.critical{background:#fde8e5;color:#a43e35}
+.delivery-attention-note{margin:0 0 12px;color:var(--sg-muted);font-size:.7rem;line-height:1.45}
+@media(max-width:700px){.delivery-attention-panel ul{grid-template-columns:1fr}}
