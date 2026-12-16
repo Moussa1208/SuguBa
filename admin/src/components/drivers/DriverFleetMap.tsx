@@ -48,10 +48,18 @@ export default function DriverFleetMap() {
 
   const load = useCallback(async () => {
     setError('');
+    setLoading(true);
     try {
-      const result = await apiRequest<DriversResponse>('/drivers?status=ACTIVE&page=1&limit=100');
-      setDrivers(result.items);
-      setTotal(result.total);
+      const firstPage = await apiRequest<DriversResponse>('/drivers?status=ACTIVE&page=1&limit=100');
+      const pageCount = Math.ceil(firstPage.total / 100);
+      const remainingPages = await Promise.all(
+        Array.from({ length: Math.max(0, pageCount - 1) }, (_, index) =>
+          apiRequest<DriversResponse>(`/drivers?status=ACTIVE&page=${index + 2}&limit=100`),
+        ),
+      );
+      const allDrivers = [ ...firstPage.items, ...remainingPages.flatMap((page) => page.items) ];
+      setDrivers(allDrivers);
+      setTotal(firstPage.total);
       setRefreshedAt(new Date());
       setNow(Date.now());
     } catch (reason) {
