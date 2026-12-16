@@ -1200,6 +1200,10 @@ function App() {
           <PaymentsModule search={search} />
         )}
 
+        {section === 'cash-collections' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <CashCollectionsModule />
+        )}
+
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
           <PaymentSettingsPanel />
         )}
