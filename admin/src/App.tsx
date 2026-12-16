@@ -1188,7 +1188,7 @@ function App() {
           <PromotionsModule />
         )}
 
-        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.some((permission) => permission.startsWith('finance.')) && (
           <FinanceModule />
         )}
 
