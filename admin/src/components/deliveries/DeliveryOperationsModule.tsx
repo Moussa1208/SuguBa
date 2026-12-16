@@ -142,7 +142,8 @@ export default function DeliveryOperationsModule({ search, canViewDriverLocation
                     <td>{order.customer?.name ?? '—'}</td>
                     <td>{order.driver ? <><strong>{order.driver.name}</strong><small>{order.driver.phone ?? 'Téléphone non renseigné'}</small></> : <span className="delivery-unassigned">Non affecté</span>}</td>
                     <td>
-                      {!canViewDriverLocations ? <span className="delivery-gps-muted">Accès restreint</span> :
+                      {activeTab === 'DELIVERED' ? <span className="delivery-gps-muted">Suivi clôturé</span> :
+                        !canViewDriverLocations ? <span className="delivery-gps-muted">Accès restreint</span> :
                         !order.driver ? <span className="delivery-gps-muted">—</span> : (() => {
                           const gps = locationState(order.driver);
                           const latitude = order.driver.driverLastLatitude;
