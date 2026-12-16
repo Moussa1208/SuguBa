@@ -30,6 +30,7 @@ export const clientRegistrationSchema = z.object({
   name: z.string().trim().min(2).max(100),
   username: z.string().trim().min(3).max(50)
     .regex(/^[a-zA-Z][a-zA-Z0-9._-]*$/, 'Le nom d’utilisateur doit commencer par une lettre et ne contenir que des lettres, chiffres, points, tirets ou underscores.'),
+  email: z.string().trim().email().max(254).toLowerCase().optional().or(z.literal('')),
   password: z.string().min(8).max(128),
 });
 
@@ -55,6 +56,10 @@ export const merchantRegistrationSchema = z.object({
   externalNotificationsConsent: z.boolean().optional().default(false),
 });
 export type MerchantRegistrationInput = z.infer<typeof merchantRegistrationSchema>;
+
+export const emailOtpVerifySchema = z.object({
+  code: z.string().trim().regex(/^\\d{6}$/, 'Le code doit contenir 6 chiffres.'),
+});
 
 export const passwordResetRequestSchema = z.object({
   email: z.string().trim().email().max(254).toLowerCase(),
