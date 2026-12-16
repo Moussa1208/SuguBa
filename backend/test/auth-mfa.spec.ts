@@ -120,4 +120,36 @@ describe('AuthService administrator MFA', () => {
 
     await expect(service.verifyMfaChallenge('challenge-token', totp(secret))).rejects.toThrow('Code MFA invalide');
   });
+  it('returns the latest MFA security events only to a superadministrator', async () => {
+    const events = [{ id: 'audit-1', action: 'MFA_ENABLED', createdAt: new Date() }];
+    const findMany = jest.fn().mockResolvedValue(events);
+    const prisma = { adminSecurityAudit: { findMany } } as unknown as PrismaService;
+    const service = new AuthService({} as JwtService, prisma, {} as GoogleIdentityService);
+
+    const result = await service.getMfaSecurityAudits({
+      id: 'root-1', phone: null, role: Role.ADMIN, isSuperAdmin: true,
+    });
+
+    expect(result).toEqual({ items: events, limit: 50 });
+    expect(findMany).toHaveBeenCalledWith({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true, action: true, ipAddress: true, userAgent: true, createdAt: true,
+        user: { select: { id: true, name: true, username: true, email: true } },
+      },
+    });
+  });
+
+  it('denies MFA security audit access to non-superadministrators', async () => {
+    const findMany = jest.fn();
+    const prisma = { adminSecurityAudit: { findMany } } as unknown as PrismaService;
+    const service = new AuthService({} as JwtService, prisma, {} as GoogleIdentityService);
+
+    await expect(service.getMfaSecurityAudits({
+      id: 'admin-2', phone: null, role: Role.ADMIN, isSuperAdmin: false,
+    })).rejects.toThrow('Accès réservé au superadministrateur.');
+    expect(findMany).not.toHaveBeenCalled();
+  });
+
 });
