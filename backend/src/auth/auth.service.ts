@@ -1,4 +1,4 @@
-import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
+import { BadRequestException, ConflictException, ForbiddenException, Injectable, InternalServerErrorException, Logger, NotFoundException, UnauthorizedException } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { Prisma, Role, SubscriptionStatus, User, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
@@ -616,6 +616,30 @@ export class AuthService {
     return value.replace(/[&<>"']/g, (character) => ({
       '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;',
     })[character] || character);
+  }
+
+  async getMfaSecurityAudits(requestUser: RequestUser) {
+    if (requestUser.role !== Role.ADMIN || !requestUser.isSuperAdmin) {
+      throw new ForbiddenException('Accès réservé au superadministrateur.');
+    }
+
+    const items = await this.prisma.adminSecurityAudit.findMany({
+      orderBy: { createdAt: 'desc' },
+      take: 50,
+      select: {
+        id: true,
+        action: true,
+        ipAddress: true,
+        userAgent: true,
+        createdAt: true,
+        user: { select: { id: true, name: true, username: true, email: true } },
+      },
+    });
+
+    return {
+      items,
+      limit: 50,
+    };
   }
 
   async getMe(requestUser: RequestUser) {
