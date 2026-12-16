@@ -6,6 +6,7 @@ import SettingsModule from './components/settings/SettingsModule';
 import MerchantSettingsModule from './components/settings/MerchantSettingsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
+import DeliveryOperationsModule from './components/deliveries/DeliveryOperationsModule';
 import FinanceModule from './components/finance/FinanceModule';
 import PromotionsModule from './components/promotions/PromotionsModule';
 import PaymentsModule from './components/payments/PaymentsModule';
@@ -43,6 +44,7 @@ type Section =
   | 'products'
   | 'members'
   | 'orders'
+  | 'deliveries'
   | 'users'
   | 'customers'
   | 'claims'
@@ -707,6 +709,7 @@ function App() {
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') ? [{ id: 'deliveries' as const, label: 'Livraisons', icon: '➜' }] : []),
     ...(currentUser?.role === 'ADMIN' || currentUser?.role === 'MERCHANT' ? [{ id: 'promotions' as const, label: 'Promotions', icon: '%' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
@@ -1165,6 +1168,10 @@ function App() {
               ])}
             />
           </section>
+        )}
+
+        {section === 'deliveries' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') && (
+          <DeliveryOperationsModule search={search} />
         )}
 
         {section === 'orders' && (
