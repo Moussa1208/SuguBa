@@ -1,6 +1,7 @@
 import { Role, UserStatus } from '@prisma/client';
 import * as bcrypt from 'bcryptjs';
 import { AuthService } from '../src/auth/auth.service';
+import { JwtStrategy } from '../src/auth/jwt.strategy';
 import { PrismaService } from '../src/prisma/prisma.service';
 import { GoogleIdentityService } from '../src/auth/google-identity.service';
 import { JwtService } from '@nestjs/jwt';
