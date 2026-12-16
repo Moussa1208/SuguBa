@@ -23,6 +23,7 @@ model User {
   username            String?            @unique
   googleSubject       String?            @unique
   email               String?            @unique
+  emailVerifiedAt     DateTime?
   isSuperAdmin        Boolean            @default(false)
   driverAvailable     Boolean            @default(false)
   driverLastLatitude  Float?
@@ -72,6 +73,7 @@ model User {
   permissionChangesReceived AdminPermissionAudit[] @relation("AdminPermissionAuditTarget")
   adminSessions AdminSession[]
   passwordResetTokens PasswordResetToken[]
+  emailVerificationOtps EmailVerificationOtp[]
   adminMfa AdminMfa?
   adminSecurityAudits AdminSecurityAudit[]
   createdReconciliationBatches PaymentReconciliationBatch[] @relation("ReconciliationCreator")
@@ -1570,6 +1572,21 @@ model Notification {
 
   @@index([userId, readAt, createdAt])
   @@map("notifications")
+}
+
+model EmailVerificationOtp {
+  id         String    @id @default(uuid())
+  userId     String
+  tokenHash  String
+  expiresAt  DateTime
+  attempts   Int       @default(0)
+  consumedAt DateTime?
+  createdAt  DateTime  @default(now())
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([expiresAt])
+  @@map("email_verification_otps")
 }
 
 model PasswordResetToken {
