@@ -120,11 +120,13 @@ export class AuthService {
     const passwordHash = await bcrypt.hash(input.password, 12);
     try {
       const user = await this.prisma.user.create({
-        data: { name: input.name, username: input.username, passwordHash, role: Role.CLIENT, status: UserStatus.ACTIVE },
+        data: { name: input.name, username: input.username, email: input.email?.trim().toLowerCase() || null, passwordHash, role: Role.CLIENT, status: UserStatus.ACTIVE },
       });
       return this.issueSession(user);
     } catch (error) {
       if (error instanceof Prisma.PrismaClientKnownRequestError && error.code === 'P2002') {
+        const target = Array.isArray(error.meta?.target) ? error.meta.target.join(',') : String(error.meta?.target ?? '');
+        if (target.includes('email')) throw new ConflictException('Cette adresse e-mail est déjà utilisée.');
         throw new ConflictException('Ce nom d’utilisateur est déjà utilisé.');
       }
       throw error;
