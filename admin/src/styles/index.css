@@ -1810,3 +1810,34 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
   .suguba-reconciliation-file input,.suguba-reconciliation-file button { width:100%; max-width:100%; }
   .suguba-reconciliation .table-scroll table { min-width:980px; }
 }
+
+
+/* Driver profile — readable document and audit summaries */
+.driver-profile-panel .panel-header { align-items: center; flex-wrap: wrap; }
+.driver-profile-panel .detail-grid { gap: 11px 16px; }
+.driver-profile-panel .detail-grid dt { font-size: .78rem; }
+.driver-profile-panel .detail-grid dd { min-width: 0; color: var(--sg-ink); font-size: .86rem; }
+.driver-capabilities { min-width: 0; }
+.driver-audit-row { display: flex; align-items: flex-start; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--sg-border); }
+.driver-audit-marker { width: 8px; height: 8px; flex: 0 0 8px; margin: 5px 0 0 2px; border-radius: 50%; background: var(--sg-gold); box-shadow: 0 0 0 4px var(--sg-gold-soft); }
+.driver-audit-row > div { display: grid; gap: 3px; min-width: 0; }
+.driver-audit-row strong { color: var(--sg-ink); font-size: .83rem; font-weight: 650; text-transform: capitalize; }
+.driver-audit-row small { color: var(--sg-muted); font-size: .74rem; }
+.driver-documents-heading { display: flex; justify-content: space-between; align-items: flex-end; gap: 12px; flex-wrap: wrap; margin-top: 8px; }
+.driver-documents-heading h4 { margin: 0; }
+.driver-documents-heading p { margin: 4px 0 0; color: var(--sg-muted); font-size: .78rem; }
+.driver-documents-heading > span { color: var(--sg-muted); font-size: .76rem; font-weight: 650; }
+.driver-document-summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 4px 0 8px; }
+.driver-document-summary article { display: grid; gap: 2px; min-width: 0; padding: 10px 12px; border: 1px solid var(--sg-border); border-radius: 11px; background: #fbfcfa; }
+.driver-document-summary strong { color: var(--sg-forest); font-size: 1.2rem; font-variant-numeric: tabular-nums; }
+.driver-document-summary span { color: var(--sg-muted); font-size: .72rem; }
+.driver-document-row { min-width: 0; }
+.driver-document-meta span, .driver-document-meta small { overflow-wrap: anywhere; }
+.driver-document-actions { display: flex; flex-wrap: wrap; gap: 6px; }
+.driver-document-actions .ghost-btn { padding: 7px 10px; font-size: .76rem; }
+@media (max-width: 520px) {
+  .driver-document-summary { gap: 6px; }
+  .driver-document-summary article { padding: 9px 8px; }
+  .driver-document-summary span { font-size: .67rem; }
+  .driver-profile-panel .panel-header > button { flex: 1 1 100%; }
+}
