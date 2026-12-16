@@ -135,6 +135,7 @@ function App() {
   const [members, setMembers] = useState<Member[]>([]);
   const [selectedShopId, setSelectedShopId] = useState('');
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
+  const [logoutSubmitting, setLogoutSubmitting] = useState(false);
   const [modal, setModal] = useState<ModalState>(null);
 
   const showError = (reason: unknown) => {
@@ -259,6 +260,34 @@ function App() {
       showError(reason);
     }
   }, [selectedShopId]);
+
+  const handleLogout = async () => {
+    if (logoutSubmitting) return;
+    setLogoutSubmitting(true);
+    let logoutError = '';
+    try {
+      await apiRequest<{ message: string }>('/auth/logout', jsonOptions('POST'));
+    } catch (reason) {
+      logoutError = reason instanceof Error
+        ? `La session locale a été fermée, mais la révocation serveur a échoué : ${reason.message}`
+        : 'La session locale a été fermée, mais la révocation serveur a échoué.';
+    } finally {
+      localStorage.removeItem('suguba-admin-token');
+      setCurrentUser(null);
+      setProfile(null);
+      setSection('dashboard');
+      setModal(null);
+      setMfaToken('');
+      setMfaCode('');
+      setMfaSecret('');
+      setMfaOtpauthUrl('');
+      setMfaRecoveryCodes([]);
+      setMfaAccessToken('');
+      setLogin((current) => ({ ...current, password: '' }));
+      setError(logoutError);
+      setLogoutSubmitting(false);
+    }
+  };
 
   useEffect(() => {
     const hasResetToken = Boolean(new URLSearchParams(window.location.search).get('resetToken'));
@@ -810,7 +839,7 @@ function App() {
             <span className="account-meta"><strong>{currentUser.name}</strong><small>{currentUser.role}</small></span>
           </button>
           <button type="button" className={`account-link ${section === 'settings' ? 'active' : ''}`} onClick={() => setSection('settings')}><span className="nav-icon">⚙</span><span className="nav-label">Paramètres</span></button>
-          <button type="button" className="account-link logout-btn" onClick={() => { localStorage.removeItem('suguba-admin-token'); setCurrentUser(null); setProfile(null); setSection('dashboard'); }}><span className="nav-icon">↪</span><span className="nav-label">Déconnexion</span></button>
+          <button type="button" className="account-link logout-btn" onClick={() => void handleLogout()} disabled={logoutSubmitting} aria-busy={logoutSubmitting}><span className="nav-icon">↪</span><span className="nav-label">{logoutSubmitting ? 'Déconnexion…' : 'Déconnexion'}</span></button>
         </div>
       </aside>
 
@@ -1144,19 +1173,9 @@ function App() {
 
         {section === 'profile' && <ProfilePanel user={currentUser} profile={profile} />}
 
-        {section === 'settings' && currentUser.role === 'ADMIN' && <SettingsModule user={currentUser} onLogout={() => {
-          localStorage.removeItem('suguba-admin-token');
-          setCurrentUser(null);
-          setProfile(null);
-          setSection('dashboard');
-        }} />}
+        {section === 'settings' && currentUser.role === 'ADMIN' && <SettingsModule user={currentUser} onLogout={handleLogout} />}
 
-        {section === 'settings' && currentUser.role === 'MERCHANT' && <MerchantSettingsModule user={currentUser} shop={shops.find((item) => item.userId === currentUser.id) ?? shops[0]} onLogout={() => {
-          localStorage.removeItem('suguba-admin-token');
-          setCurrentUser(null);
-          setProfile(null);
-          setSection('dashboard');
-        }} />}
+        {section === 'settings' && currentUser.role === 'MERCHANT' && <MerchantSettingsModule user={currentUser} shop={shops.find((item) => item.userId === currentUser.id) ?? shops[0]} onLogout={handleLogout} />}
 
         {section === 'customers' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
           <CustomersModule search={search} canManageClaims={currentUser.permissions.includes('claims.manage_claim')} canAssignClaims={currentUser.permissions.includes('claims.manage_claim') && currentUser.permissions.includes('users.view_user')} />
