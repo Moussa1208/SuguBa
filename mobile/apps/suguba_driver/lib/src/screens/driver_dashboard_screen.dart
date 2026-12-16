@@ -62,10 +62,12 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
         data: {'latitude': position.latitude, 'longitude': position.longitude},
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
-      if (mounted) setState(() {
-        _lastLocationSentAt = DateTime.now();
-        _locationError = null;
-      });
+      if (mounted) {
+        setState(() {
+          _lastLocationSentAt = DateTime.now();
+          _locationError = null;
+        });
+      }
     } catch (error) {
       if (mounted) setState(() => _locationError = 'Envoi GPS impossible : $error');
     }
@@ -128,10 +130,12 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
       await _sendLocation(position);
       await _resumeLocationStream();
     } catch (error) {
-      if (mounted) setState(() {
-        _sharingLocation = false;
-        _locationError = error.toString().replaceFirst('Bad state: ', '');
-      });
+      if (mounted) {
+        setState(() {
+          _sharingLocation = false;
+          _locationError = error.toString().replaceFirst('Bad state: ', '');
+        });
+      }
       await _locationSubscription?.cancel();
       _locationSubscription = null;
     } finally {
@@ -190,7 +194,7 @@ class _DriverDashboardScreenState extends ConsumerState<DriverDashboardScreen> w
               (_sharingLocation
                 ? (_lastLocationSentAt == null
                     ? 'Partage actif pendant l’utilisation de l’application.'
-                    : 'Partage actif · Envoyée à ' + TimeOfDay.fromDateTime(_lastLocationSentAt!).format(context))
+                    : 'Partage actif · Envoyée à ${TimeOfDay.fromDateTime(_lastLocationSentAt!).format(context)}')
                 : 'Désactivé. Activez-le pendant vos livraisons.')),
             value: _sharingLocation,
             onChanged: _startingLocation ? null : (enabled) {
