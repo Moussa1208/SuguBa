@@ -20,10 +20,14 @@ class AccountScreen extends ConsumerStatefulWidget {
 class _AccountScreenState extends ConsumerState<AccountScreen> {
   final _name = TextEditingController();
   final _identifier = TextEditingController();
+  final _email = TextEditingController();
+  final _otpCode = TextEditingController();
   final _password = TextEditingController();
   bool _register = false;
   bool _busy = false;
+  bool _emailOtpSent = false;
   String? _error;
+  String? _notice;
   String? _userName;
 
   @override
@@ -36,6 +40,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
   void dispose() {
     _name.dispose();
     _identifier.dispose();
+    _email.dispose();
+    _otpCode.dispose();
     _password.dispose();
     super.dispose();
   }
@@ -56,7 +62,7 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     }
   }
 
-  Future<void> _authenticate(String path, Map<String, dynamic> body) async {
+  Future<bool> _authenticate(String path, Map<String, dynamic> body) async {
     setState(() {
       _busy = true;
       _error = null;
@@ -80,6 +86,41 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
       ref.invalidate(clientOrdersProvider);
       _password.clear();
       if (mounted) setState(() => _userName = user['name'] as String);
+      return true;
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+      return false;
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _requestEmailOtp() async {
+    setState(() { _busy = true; _error = null; _notice = null; });
+    try {
+      await ref.read(apiClientProvider).request<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/auth/email/verification/request',
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      if (mounted) setState(() { _emailOtpSent = true; _notice = 'Un code a été envoyé à ${_email.text.trim()}.'; });
+    } on ApiException catch (error) {
+      if (mounted) setState(() => _error = error.message);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
+  }
+
+  Future<void> _verifyEmailOtp() async {
+    setState(() { _busy = true; _error = null; _notice = null; });
+    try {
+      await ref.read(apiClientProvider).request<Map<String, dynamic>>(
+        method: 'POST',
+        path: '/auth/email/verification/verify',
+        data: {'code': _otpCode.text.trim()},
+        parser: (data) => Map<String, dynamic>.from(data as Map),
+      );
+      if (mounted) setState(() { _emailOtpSent = false; _notice = 'Adresse e-mail vérifiée avec succès.'; });
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
@@ -127,6 +168,8 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
     body: ListView(
       padding: const EdgeInsets.all(16),
       children: [
+        if (_notice != null)
+          Text(_notice!, style: TextStyle(color: Theme.of(context).colorScheme.primary)),
         if (_error != null)
           Text(
             _error!,
@@ -134,6 +177,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
           ),
         if (_userName != null) ...[
           Text('Connecté : $_userName'),
+          if (_emailOtpSent) ...[
+            const SizedBox(height: 12),
+            TextField(controller: _otpCode, keyboardType: TextInputType.number, maxLength: 6, decoration: const InputDecoration(labelText: 'Code reçu par e-mail')),
+            FilledButton(onPressed: _busy ? null : _verifyEmailOtp, child: const Text('Vérifier mon e-mail')),
+          ],
           ListTile(
             title: const Text('Mes favoris'),
             onTap: () => context.push('/favorites'),
@@ -154,11 +202,10 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
             child: const Text('Déconnexion'),
           ),
         ] else ...[
-          if (_register)
-            TextField(
-              controller: _name,
-              decoration: const InputDecoration(labelText: 'Nom'),
-            ),
+          if (_register) ...[
+            TextField(controller: _name, decoration: const InputDecoration(labelText: 'Nom')),
+            TextField(controller: _email, keyboardType: TextInputType.emailAddress, decoration: const InputDecoration(labelText: 'E-mail (facultatif)')),
+          ],
           TextField(
             controller: _identifier,
             decoration: InputDecoration(
@@ -178,15 +225,17 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                 ? null
                 : () {
                     final identifier = _identifier.text.trim();
-                    _authenticate(
-                      _register ? '/auth/register' : '/auth/login',
-                      _register
-                          ? {
-                              'name': _name.text.trim(),
-                              'username': identifier,
-                              'password': _password.text,
-                            }
-                          : {
+                    () async {
+                      final registered = await _authenticate(
+                        _register ? '/auth/register' : '/auth/login',
+                        _register
+                            ? {
+                                'name': _name.text.trim(),
+                                'username': identifier,
+                                if (_email.text.trim().isNotEmpty) 'email': _email.text.trim(),
+                                'password': _password.text,
+                              }
+                            : {
                               if (RegExp(r'^[+0-9()\s-]+$')
                                   .hasMatch(identifier))
                                 'phone': identifier
@@ -194,7 +243,11 @@ class _AccountScreenState extends ConsumerState<AccountScreen> {
                                 'username': identifier,
                               'password': _password.text,
                             },
-                    );
+                      );
+                      if (registered && _register && _email.text.trim().isNotEmpty) {
+                        await _requestEmailOtp();
+                      }
+                    }();
                   },
             child: Text(_register ? 'Créer mon compte' : 'Se connecter'),
           ),
