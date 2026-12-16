@@ -668,6 +668,7 @@ export class AuthService {
         id: true,
         phone: true,
         email: true,
+        emailVerifiedAt: true,
         username: true,
         name: true,
         photoUrl: true,
