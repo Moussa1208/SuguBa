@@ -189,10 +189,18 @@ export default function DriversModule({ search, canManageAvailability, canViewDr
     <div className="drivers-page">
       <header className="drivers-page-heading">
         <div><p className="small-label">Espace opérationnel</p><h2>Gestion des livreurs</h2><p>Administrez les comptes, les disponibilités et les dossiers des livreurs.</p></div>
-        <div className="drivers-view-switch" role="tablist" aria-label="Vue des livreurs">
-          <button type="button" role="tab" aria-selected={activeView === 'management'} className={activeView === 'management' ? 'primary-btn' : 'ghost-btn'} onClick={() => setActiveView('management')}>Gestion</button>
-          {canViewDriverLocations && <button type="button" role="tab" aria-selected={activeView === 'fleet'} className={activeView === 'fleet' ? 'primary-btn' : 'ghost-btn'} onClick={() => setActiveView('fleet')}>Suivi GPS</button>}
-        </div>
+        <nav className="drivers-view-switch" aria-label="Espaces livreurs">
+          <button type="button" className={`drivers-view-tab ${activeView === 'management' ? 'active' : ''}`} aria-current={activeView === 'management' ? 'page' : undefined} onClick={() => setActiveView('management')}>
+            <span className="drivers-view-tab-icon" aria-hidden="true">▤</span>
+            <span className="drivers-view-tab-copy"><strong>Gestion</strong><small>Comptes et dossiers</small></span>
+            <span className="drivers-view-tab-arrow" aria-hidden="true">↗</span>
+          </button>
+          {canViewDriverLocations && <button type="button" className={`drivers-view-tab ${activeView === 'fleet' ? 'active' : ''}`} aria-current={activeView === 'fleet' ? 'page' : undefined} onClick={() => setActiveView('fleet')}>
+            <span className="drivers-view-tab-icon" aria-hidden="true">⌖</span>
+            <span className="drivers-view-tab-copy"><strong>Suivi GPS</strong><small>Position de la flotte</small></span>
+            <span className="drivers-view-tab-arrow" aria-hidden="true">↗</span>
+          </button>}
+        </nav>
       </header>
       {activeView === 'fleet' && canViewDriverLocations ? <DriverFleetMap /> : <>
       <section className="drivers-overview" aria-label="Indicateurs des livreurs affichés">
