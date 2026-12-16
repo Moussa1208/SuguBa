@@ -81,12 +81,11 @@ export default function DriverFleetMap() {
   const staleCount = drivers.filter((driver) => driver.driverLastLatitude != null && !isFresh(driver, now)).length;
   const center = useMemo(() => {
     if (!freshDrivers.length) return { latitude: 12.6392, longitude: -8.0029 };
-    const latitudes = freshDrivers.map((driver) => driver.driverLastLatitude as number).sort((a, b) => a - b);
-    const longitudes = freshDrivers.map((driver) => driver.driverLastLongitude as number).sort((a, b) => a - b);
-    const middle = Math.floor(freshDrivers.length / 2);
+    const latitudes = freshDrivers.map((driver) => driver.driverLastLatitude as number);
+    const longitudes = freshDrivers.map((driver) => driver.driverLastLongitude as number);
     return {
-      latitude: latitudes.length % 2 ? latitudes[middle] : (latitudes[middle - 1] + latitudes[middle]) / 2,
-      longitude: longitudes.length % 2 ? longitudes[middle] : (longitudes[middle - 1] + longitudes[middle]) / 2,
+      latitude: (Math.min(...latitudes) + Math.max(...latitudes)) / 2,
+      longitude: (Math.min(...longitudes) + Math.max(...longitudes)) / 2,
     };
   }, [freshDrivers]);
 
