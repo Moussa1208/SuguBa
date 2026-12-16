@@ -132,3 +132,51 @@ describe('AuthService administrator logout', () => {
     expect(updateMany).not.toHaveBeenCalled();
   });
 });
+
+
+describe('AuthService logout and JwtStrategy session enforcement', () => {
+  it('rejects the same administrator token immediately after server logout', async () => {
+    let revokedAt: Date | null = null;
+    const updateMany = jest.fn(async ({ where, data }: any) => {
+      if (where.id === 'session-id' && where.userId === 'admin-id' && revokedAt === null) {
+        revokedAt = data.revokedAt;
+        return { count: 1 };
+      }
+      return { count: 0 };
+    });
+    const findFirst = jest.fn(async () => revokedAt === null
+      ? { id: 'session-id', mfaVerifiedAt: null }
+      : null);
+    const prisma = {
+      adminSession: { updateMany, findFirst },
+      user: {
+        findUnique: jest.fn().mockResolvedValue({
+          id: 'admin-id',
+          phone: null,
+          role: Role.ADMIN,
+          status: UserStatus.ACTIVE,
+          isSuperAdmin: false,
+          accessRole: { permissions: [] },
+          permissionOverrides: [],
+          adminMfa: null,
+        }),
+      },
+    } as unknown as PrismaService;
+    const authService = new AuthService({} as JwtService, prisma, {} as GoogleIdentityService);
+    const strategy = Object.create(JwtStrategy.prototype) as any;
+    strategy.prisma = prisma;
+
+    await authService.logout({
+      id: 'admin-id',
+      role: Role.ADMIN,
+      phone: null,
+      sessionId: 'session-id',
+    });
+
+    await expect(strategy.validate(
+      { originalUrl: '/api/v1/auth/me', method: 'GET' } as any,
+      { sub: 'admin-id', sid: 'session-id' },
+    )).rejects.toThrow('révoquée ou expirée');
+    expect(findFirst).toHaveBeenCalled();
+  });
+});
