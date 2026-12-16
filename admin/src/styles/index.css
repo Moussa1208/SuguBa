@@ -1876,3 +1876,17 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
 .delivery-operations-page button:focus-visible{outline:3px solid rgba(196,154,85,.55);outline-offset:2px}
 @media(max-width:850px){.delivery-operations-kpis{grid-template-columns:repeat(3,minmax(0,1fr));gap:8px}.delivery-kpi{padding:13px 11px}.delivery-kpi strong{font-size:1.45rem}}
 @media(max-width:600px){.delivery-operations-intro{align-items:flex-start;flex-direction:column;padding:16px}.delivery-operations-intro button{width:100%}.delivery-operations-kpis{grid-template-columns:1fr}.delivery-kpi{grid-template-columns:1fr auto;align-items:center}.delivery-kpi small{grid-column:1/-1}.delivery-operations-list .panel-header{flex-direction:column}.delivery-results-count{align-self:flex-start}}
+
+
+/* GPS status in delivery operations */
+.delivery-list-meta{display:grid;justify-items:end;gap:5px;min-width:0}
+.delivery-refresh-note{color:var(--sg-muted);font-size:.65rem;text-align:right}
+.delivery-gps-cell{display:grid;justify-items:start;gap:4px;min-width:110px}
+.delivery-gps-status{display:inline-flex;align-items:center;padding:4px 7px;border-radius:999px;font-size:.65rem;font-weight:750;white-space:nowrap}
+.delivery-gps-status.fresh{background:#eaf5ed;color:#28633b}
+.delivery-gps-status.stale{background:#fff4df;color:#91621e}
+.delivery-gps-status.none,.delivery-gps-status.unknown{background:#f1f2ef;color:#69736b}
+.delivery-gps-muted{color:var(--sg-muted);font-size:.68rem}
+.delivery-map-link{color:var(--sg-forest);font-size:.67rem;font-weight:750;text-decoration:underline;text-underline-offset:2px}
+.delivery-gps-cell small{color:var(--sg-muted);font-size:.62rem;white-space:nowrap}
+@media(max-width:600px){.delivery-list-meta{justify-items:start}.delivery-refresh-note{text-align:left}}
