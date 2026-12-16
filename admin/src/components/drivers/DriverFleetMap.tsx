@@ -13,14 +13,13 @@ type FleetDriver = {
 type DriversResponse = { items: FleetDriver[]; total: number };
 
 const FRESH_MS = 5 * 60 * 1000;
-const ZOOM = 13;
 const TILE_SIZE = 256;
 const VIEW_WIDTH = 900;
 const VIEW_HEIGHT = 500;
 
-function worldPoint(latitude: number, longitude: number) {
+function worldPoint(latitude: number, longitude: number, zoom: number) {
   const sin = Math.sin((latitude * Math.PI) / 180);
-  const scale = TILE_SIZE * 2 ** ZOOM;
+  const scale = TILE_SIZE * 2 ** zoom;
   return {
     x: ((longitude + 180) / 360) * scale,
     y: (0.5 - Math.log((1 + sin) / (1 - sin)) / (4 * Math.PI)) * scale,
@@ -91,19 +90,34 @@ export default function DriverFleetMap() {
     };
   }, [freshDrivers]);
 
-  const centerWorld = worldPoint(center.latitude, center.longitude);
-  const centerTileX = Math.floor(centerWorld.x / TILE_SIZE);
-  const centerTileY = Math.floor(centerWorld.y / TILE_SIZE);
+  const zoom = useMemo(() => {
+    if (!freshDrivers.length) return 13;
+    for (let candidate = 15; candidate >= 7; candidate -= 1) {
+      const projected = freshDrivers.map((driver) => worldPoint(
+        driver.driverLastLatitude as number,
+        driver.driverLastLongitude as number,
+        candidate,
+      ));
+      const xs = projected.map((point) => point.x);
+      const ys = projected.map((point) => point.y);
+      const width = Math.max(...xs) - Math.min(...xs);
+      const height = Math.max(...ys) - Math.min(...ys);
+      if (width <= VIEW_WIDTH - 120 && height <= VIEW_HEIGHT - 100) return candidate;
+    }
+    return 7;
+  }, [freshDrivers]);
+  const centerWorld = worldPoint(center.latitude, center.longitude, zoom);
+  const minTileX = Math.floor((centerWorld.x - VIEW_WIDTH / 2) / TILE_SIZE);
+  const maxTileX = Math.floor((centerWorld.x + VIEW_WIDTH / 2) / TILE_SIZE);
+  const minTileY = Math.floor((centerWorld.y - VIEW_HEIGHT / 2) / TILE_SIZE);
+  const maxTileY = Math.floor((centerWorld.y + VIEW_HEIGHT / 2) / TILE_SIZE);
   const tiles = [];
-  for (let row = -1; row <= 1; row += 1) {
-    for (let column = -2; column <= 2; column += 1) {
-      const tileX = centerTileX + column;
-      const tileY = centerTileY + row;
-      const maxTile = 2 ** ZOOM;
-      if (tileY < 0 || tileY >= maxTile) continue;
+  const maxTile = 2 ** zoom;
+  for (let tileY = Math.max(0, minTileY); tileY <= Math.min(maxTile - 1, maxTileY); tileY += 1) {
+    for (let tileX = minTileX; tileX <= maxTileX; tileX += 1) {
       const x = tileX * TILE_SIZE - centerWorld.x + VIEW_WIDTH / 2;
       const y = tileY * TILE_SIZE - centerWorld.y + VIEW_HEIGHT / 2;
-      tiles.push({ key: `${tileX}-${tileY}`, x, y, url: `https://tile.openstreetmap.org/${ZOOM}/${((tileX % maxTile) + maxTile) % maxTile}/${tileY}.png` });
+      tiles.push({ key: `${tileX}-${tileY}`, x, y, url: `https://tile.openstreetmap.org/${zoom}/${((tileX % maxTile) + maxTile) % maxTile}/${tileY}.png` });
     }
   }
 
@@ -123,11 +137,11 @@ export default function DriverFleetMap() {
       {loading && drivers.length === 0 ? <div className="empty-state"><p>Chargement des positions…</p></div> : (
         <div className="driver-fleet-map-layout">
           <div className="driver-fleet-map-frame">
-            <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} role="img" aria-label="Carte OpenStreetMap avec les positions GPS récentes des livreurs">
+            <svg viewBox={`0 0 ${VIEW_WIDTH} ${VIEW_HEIGHT}`} role="img" aria-label={`Carte OpenStreetMap, niveau de zoom ${zoom}, avec les positions GPS récentes des livreurs`}>
               <rect width={VIEW_WIDTH} height={VIEW_HEIGHT} fill="#edf0e9" />
               {tiles.map((tile) => <image key={tile.key} href={tile.url} x={tile.x} y={tile.y} width={TILE_SIZE} height={TILE_SIZE} />)}
               {freshDrivers.map((driver, index) => {
-                const point = worldPoint(driver.driverLastLatitude as number, driver.driverLastLongitude as number);
+                const point = worldPoint(driver.driverLastLatitude as number, driver.driverLastLongitude as number, zoom);
                 const x = point.x - centerWorld.x + VIEW_WIDTH / 2;
                 const y = point.y - centerWorld.y + VIEW_HEIGHT / 2;
                 if (x < 0 || x > VIEW_WIDTH || y < 0 || y > VIEW_HEIGHT) return null;
