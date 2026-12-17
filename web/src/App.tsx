@@ -23,6 +23,7 @@ import { useMessagesData } from './hooks/useMessagesData';
 import { useShopFollowData } from './hooks/useShopFollowData';
 import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
+import { useCartData } from './hooks/useCartData';
 import type {
   Variant, Product, Shop, Category, User, Order,
   View, Conversation, ApiPage,
@@ -47,7 +48,6 @@ export default function App() {
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
-  const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [registering, setRegistering] = useState(false);
@@ -62,6 +62,7 @@ export default function App() {
   const [loginLoading, setLoginLoading] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const { cart, setCart, addToCart, total, shopCount, cartCount } = useCartData(setError, setNotice);
   const { followedShops, setFollowedShops } =
     useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);
   const [messageBody, setMessageBody] = useState('');
@@ -131,20 +132,6 @@ export default function App() {
     setError,
     setNotice,
   });
-
-  const addToCart = (product: Product, variant: Variant, amount = product.minOrderQty) => {
-    setError('');
-    const existing = cart.find((line) => line.variant.id === variant.id);
-    const quantity = (existing?.quantity ?? 0) + amount;
-    if (!Number.isInteger(amount) || amount < product.minOrderQty || quantity > variant.stockQty) {
-      setError('La quantité demandée dépasse le stock disponible.');
-      return;
-    }
-    setCart(existing
-      ? cart.map((line) => line.variant.id === variant.id ? { ...line, quantity } : line)
-      : [...cart, { product, variant, quantity }]);
-    setNotice(`${product.name} a été ajouté au panier.`);
-  };
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
@@ -234,10 +221,6 @@ export default function App() {
       setError(err instanceof Error ? err.message : 'Envoi impossible.');
     }
   };
-
-  const total = cart.reduce((sum, line) => sum + lineTotal(line.variant, line.quantity), 0);
-  const shopCount = new Set(cart.map((line) => line.product.shopId)).size;
-  const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
   return (
     <div className="page-shell storefront-shell">
