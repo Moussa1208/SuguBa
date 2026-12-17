@@ -15,6 +15,7 @@ import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
+import { useCatalogData } from './hooks/useCatalogData';
 import type {
   Variant, Product, Shop, Category, Page, CartLine, User, Order,
   View, Conversation, Message, ApiPage,
@@ -22,34 +23,30 @@ import type {
 
 export default function App() {
   const [view, setView] = useState<View>('home');
-  const [products, setProducts] = useState<Page<Product> | null>(null);
+  const {
+    products, setProducts, shopCategories, setShopCategories,
+    productPage, setProductPage, catalogRefresh, setCatalogRefresh,
+    catalogError, setCatalogError, catalogLoading, setCatalogLoading,
+    selectedVariants, setSelectedVariants, catalogSearch, setCatalogSearch,
+    catalogCategoryId, setCatalogCategoryId, catalogMinPrice, setCatalogMinPrice,
+    catalogMaxPrice, setCatalogMaxPrice, catalogInStock, setCatalogInStock,
+    catalogSort, setCatalogSort,
+  } = useCatalogData();
   const [shops, setShops] = useState<Page<Shop> | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedShopId, setSelectedShopId] = useState('');
   const [shopDetail, setShopDetail] = useState<Shop | null>(null);
   const [shopProducts, setShopProducts] = useState<Page<Product> | null>(null);
-  const [shopCategories, setShopCategories] = useState<Category[]>([]);
   const [shopProductsPage, setShopProductsPage] = useState(1);
   const [shopProductSearch, setShopProductSearch] = useState('');
   const [shopCategoryId, setShopCategoryId] = useState('');
   const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
   const [shopDetailError, setShopDetailError] = useState('');
-  const [productPage, setProductPage] = useState(1);
   const [shopPage, setShopPage] = useState(1);
-  const [catalogRefresh, setCatalogRefresh] = useState(0);
   const [shopsRefresh, setShopsRefresh] = useState(0);
-  const [catalogError, setCatalogError] = useState('');
   const [shopsError, setShopsError] = useState('');
-  const [catalogLoading, setCatalogLoading] = useState(true);
   const [shopsLoading, setShopsLoading] = useState(true);
-  const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
-  const [catalogSearch, setCatalogSearch] = useState('');
-  const [catalogCategoryId, setCatalogCategoryId] = useState('');
-  const [catalogMinPrice, setCatalogMinPrice] = useState(0);
-  const [catalogMaxPrice, setCatalogMaxPrice] = useState<number | ''>('');
-  const [catalogInStock, setCatalogInStock] = useState(false);
-  const [catalogSort, setCatalogSort] = useState<'recommended' | 'newest' | 'name' | 'price_asc' | 'price_desc'>('recommended');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -160,39 +157,6 @@ export default function App() {
     }
     return () => controller.abort();
   }, [token, view, conversationPage, conversationId, messagePage, refresh]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setCatalogLoading(true);
-    setCatalogError('');
-    const params = new URLSearchParams({
-      page: String(productPage),
-      pageSize: '20',
-      sort: catalogSort,
-    });
-    if (catalogSearch.trim()) params.set('q', catalogSearch.trim());
-    if (catalogCategoryId) params.set('categoryId', catalogCategoryId);
-    if (catalogMinPrice > 0) params.set('minPrice', String(catalogMinPrice));
-    if (catalogMaxPrice !== '') params.set('maxPrice', String(catalogMaxPrice));
-    if (catalogInStock) params.set('inStockOnly', 'true');
-    request<Page<Product>>(`/catalog/products?${params.toString()}`, { signal: controller.signal })
-      .then(setProducts)
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setCatalogError(err instanceof Error ? err.message : 'Catalogue indisponible.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
-    return () => controller.abort();
-  }, [productPage, catalogRefresh, catalogSearch, catalogCategoryId, catalogMinPrice, catalogMaxPrice, catalogInStock, catalogSort]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    request<Category[]>('/catalog/categories', { signal: controller.signal })
-      .then(setShopCategories)
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setCatalogError(err instanceof Error ? err.message : 'Catégories indisponibles.');
-      });
-    return () => controller.abort();
-  }, [catalogRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
