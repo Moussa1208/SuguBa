@@ -1,6 +1,7 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
+import FavoritesSection from './components/FavoritesSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -811,23 +812,19 @@ export default function App() {
         onBack={() => setView('account')}
         onSuccess={(message) => { setNotice(message); setView('account'); }}
       />}
-      {view === 'favorites' && <main className="section-block">
-            <h3>Mes favoris</h3>
-            {!token ? <button type="button" onClick={() => setView('account')}>Se connecter</button> : <>
-              {sectionError && <p role="alert">{sectionError}</p>}
-              {!favorites && !sectionError && <p>Chargement…</p>}
-              {favorites && <>
-                {favorites.items.length === 0 && <p>Aucun favori sur cette page.</p>}
-                <div className="product-grid">{favorites.items.map((product) => <article className="product-card" key={product.id}>
-                  {product.images[0] && <img className="product-image" src={product.images[0].url} alt={product.name} />}
-                  <h4>{product.name}</h4>
-                  <button type="button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>Voir le produit</button>
-                  <button type="button" onClick={() => void favorite(product.id, true)}>Retirer</button>
-                </article>)}</div>
-                <Pagination page={favorites.page} total={favorites.total} pageSize={favorites.limit} onChange={setFavoritesPage} />
-              </>}
-            </>}
-          </main>}
+      <FavoritesSection
+        token={token}
+        favorites={favorites}
+        error={sectionError}
+        onLogin={() => setView('account')}
+        onOpenProduct={(product) => {
+          setSelectedProduct(product);
+          setDetailQuantity(product.minOrderQty);
+          setView('product');
+        }}
+        onRemove={(productId) => void favorite(productId, true)}
+        onPageChange={setFavoritesPage}
+      />
           {view === 'messages' && <main className="section-block">
             <h3>Mes discussions</h3>
             {!token ? <button type="button" onClick={() => setView('account')}>Se connecter</button> : <>
