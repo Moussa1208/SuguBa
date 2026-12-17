@@ -941,8 +941,9 @@ describe('COD cash collection reconciliation workflow metadata', () => {
   it('flags declaration data attached to a PENDING collection', async () => {
     const collection = makeRemittedCollection({
       status: 'PENDING',
-      collectedAmount: amount(1000),
+      collectedAmount: amount(0),
       remittedAmount: amount(0),
+      adjustments: [{ amount: amount(1000), currency: 'XOF', createdAt: now }],
       declaredAt: now,
       verifiedAt: null,
       verifiedById: null,
@@ -954,6 +955,9 @@ describe('COD cash collection reconciliation workflow metadata', () => {
     const result = await reconcile(collection);
     expect(result.items[0].findings).toContain(
       'Une collecte en attente contient déjà des données de déclaration.',
+    );
+    expect(result.items[0].findings).toContain(
+      'Une collecte en attente contient des régularisations interdites.',
     );
   });
 

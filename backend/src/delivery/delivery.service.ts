@@ -303,6 +303,9 @@ export class DeliveryService {
       if (collection.status === 'PENDING' && (collection.declaredAt || adjusted !== 0)) {
         findings.push('Une collecte en attente contient déjà des données de déclaration.');
       }
+      if (collection.status === 'PENDING' && collection.adjustments.length > 0) {
+        findings.push('Une collecte en attente contient des régularisations interdites.');
+      }
       if (collection.status === 'PARTIAL' && !(adjusted > 0 && adjusted < expected)) {
         findings.push('Le montant d’une collecte partielle doit être strictement compris entre zéro et le montant attendu.');
       }
