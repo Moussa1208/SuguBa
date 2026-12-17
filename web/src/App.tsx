@@ -72,8 +72,6 @@ export default function App() {
   const [refresh, setRefresh] = useState(0);
   const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
     useFavoritesData(token, view, refresh, setSectionError);
-  const [sectionError, setSectionError] = useState('');
-  const [refresh, setRefresh] = useState(0);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
 
   const finishLogin = useCallback((result: { access_token: string; user: User }) => {
