@@ -6,6 +6,7 @@ import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
 import CartSection from './components/CartSection';
 import CatalogSection from './components/CatalogSection';
+import ShopsSection from './components/ShopsSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -563,32 +564,15 @@ export default function App() {
         onAddToCart={(product, variant) => void addToCart(product, variant)}
       />
 
-      {view === 'shops' && (
-        <main className="section-block">
-          <div className="section-head">
-            <div><p className="eyebrow">Boutiques</p><h3>Marchands disponibles</h3></div>
-            <button type="button" disabled={shopsLoading} onClick={() => setShopsRefresh((value) => value + 1)}>Actualiser</button>
-          </div>
-          {shopsLoading && <p>Chargement des boutiques…</p>}
-          {shopsError && <p className="error" role="alert">{shopsError}</p>}
-          {!shopsLoading && !shopsError && shops && (
-            <>
-              {shops.items.length === 0 && <p>Aucune boutique disponible pour le moment.</p>}
-              <div className="shop-grid">
-                {shops.items.map((shop) => (
-                  <article key={shop.id} className="shop-card">
-                    {shop.logoUrl ? <img className="shop-logo shop-logo-image" src={shop.logoUrl} alt={`Logo ${shop.name}`} loading="lazy" decoding="async" /> : <div className="shop-logo" aria-hidden="true">{shop.name.slice(0, 2).toUpperCase()}</div>}
-                    <div><h4>{shop.name}</h4><p>{shop.neighborhood}, {shop.region}</p>
-                      {shop.isVerified && <p>Vérifiée</p>}
-                      <button type="button" className="text-button" onClick={() => openShop(shop.id)}>Voir la boutique</button></div>
-                  </article>
-                ))}
-              </div>
-              <Pagination page={shops.page} total={shops.total} pageSize={shops.pageSize} onChange={setShopPage} />
-            </>
-          )}
-        </main>
-      )}
+      <ShopsSection
+        view={view}
+        shops={shops}
+        loading={shopsLoading}
+        error={shopsError}
+        onRefresh={() => setShopsRefresh((value) => value + 1)}
+        onOpenShop={openShop}
+        onPageChange={setShopPage}
+      />
 
       {view === 'product' && selectedProduct && (() => {
         const available = selectedProduct.variants.filter((variant) => variant.stockQty >= selectedProduct.minOrderQty);
