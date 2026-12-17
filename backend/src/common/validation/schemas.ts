@@ -401,12 +401,24 @@ export const createCategorySchema = z.object({
   parentId: objectIdSchema.optional().nullable().or(z.literal('')),
 });
 
+export const productReviewSchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().max(1000).optional().or(z.literal('')),
+});
+
 export const updateCategorySchema = createCategorySchema.partial().refine(
   (value) => Object.keys(value).length > 0,
   { message: 'Au moins un champ doit être modifié.' },
 );
 
 export const publicShopQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().max(100).optional(),
+  region: z.string().trim().max(100).optional(),
+  verifiedOnly: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(false),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -415,13 +427,22 @@ export const catalogQuerySchema = z.object({
   q: z.string().trim().max(100).optional().or(z.literal('')),
   categoryId: objectIdSchema.optional(),
   shopId: objectIdSchema.optional(),
+  shopCategoryId: objectIdSchema.optional(),
+  neighborhood: z.string().trim().max(100).optional(),
+  region: z.string().trim().max(100).optional(),
+  minPrice: z.coerce.number().min(0).max(100000000).optional(),
+  maxPrice: z.coerce.number().min(0).max(100000000).optional(),
+  sort: z.enum(['recommended', 'newest', 'name', 'price_asc', 'price_desc']).default('recommended'),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   inStockOnly: z
     .preprocess((value) => value === 'true' || value === true, z.boolean())
     .optional()
     .default(false),
-});
+}).refine(
+  (value) => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice,
+  { message: 'Le prix minimum ne peut pas dépasser le prix maximum.' },
+);
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateShopInput = z.infer<typeof createShopSchema>;
@@ -445,3 +466,4 @@ export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type UserListQueryInput = z.infer<typeof userListQuerySchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
+export type ProductReviewInput = z.infer<typeof productReviewSchema>;

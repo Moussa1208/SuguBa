@@ -4,7 +4,7 @@ import type { CommissionRateSettings } from '../../types/finance.types';
 
 export default function CommissionForm({ onSaved }: { onSaved?: () => void }) {
   const [settings,setSettings]=useState<CommissionRateSettings|null>(null);
-  const [rate,setRate]=useState('15');
+  const [rate,setRate]=useState('10');
   const [reason,setReason]=useState('');
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);

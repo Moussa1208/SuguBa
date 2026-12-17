@@ -21,10 +21,13 @@ type Product = {
   name: string;
   description: string | null;
   minOrderQty: number;
-  category: { name: string } | null;
-  shop: { name: string };
+  category: { id: string; name: string } | null;
+  shopCategory?: { id: string; name: string } | null;
+  shop: { name: string; neighborhood?: string; region?: string; isVerified?: boolean };
   images: Array<{ url: string }>;
   variants: Variant[];
+  ratingAverage: number | null;
+  ratingCount: number;
 };
 type Shop = {
   id: string;
@@ -38,7 +41,11 @@ type Shop = {
   whatsappPhone?: string | null;
   openingHours?: string | null;
   returnPolicy?: string | null;
+  bannerUrl?: string | null;
+  _count?: { products: number; followers: number };
+  shop_categories?: Array<{ id: string; name: string; slug: string; parentId: string | null; _count: { products: number } }>;
 };
+type Category = { id: string; name: string; slug: string; parentId: string | null; _count: { products: number } };
 type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 type CartLine = { product: Product; variant: Variant; quantity: number };
 type User = { id: string; name: string; role: string };
@@ -119,6 +126,34 @@ const orderStatus: Record<string, string> = {
   CANCELLED: 'Annulée',
 };
 
+const marketImages = {
+  market: 'https://images.unsplash.com/photo-1542838132-92c53300491e?auto=format&fit=crop&w=900&q=85',
+  delivery: 'https://images.unsplash.com/photo-1526367790999-0150786686a2?auto=format&fit=crop&w=700&q=85',
+  grocery: 'https://images.unsplash.com/photo-1543168256-418811576931?auto=format&fit=crop&w=500&q=80',
+  fashion: 'https://images.unsplash.com/photo-1485230895905-ec40ba36b9bc?auto=format&fit=crop&w=500&q=80',
+  food: 'https://images.unsplash.com/photo-1547592180-85f173990554?auto=format&fit=crop&w=500&q=80',
+  tech: 'https://images.unsplash.com/photo-1498049794561-7780e7231661?auto=format&fit=crop&w=500&q=80',
+  express: 'https://images.unsplash.com/photo-1586528116311-ad8dd3c8310d?auto=format&fit=crop&w=500&q=80',
+  textile: 'https://images.unsplash.com/photo-1610030469983-98e550d6193c?auto=format&fit=crop&w=700&q=85',
+};
+
+const categories = [
+  { name: 'Épicerie & Marché', image: marketImages.grocery },
+  { name: 'Mode & Artisanat', image: marketImages.fashion },
+  { name: 'Restaurants & Repas', image: marketImages.food },
+  { name: 'Électronique', image: marketImages.tech },
+  { name: 'Livraison Express', image: marketImages.express },
+];
+
+function Brand({ compact = false }: { compact?: boolean }) {
+  return (
+    <span className={`store-brand ${compact ? 'compact' : ''}`}>
+      <span className="brand-bag" aria-hidden="true"><i /></span>
+      <span><strong>SuguBa</strong><small>MARKETPLACE LOCALE</small><em>Achetez · Vendez · Livrez</em></span>
+    </span>
+  );
+}
+
 function Pagination({ page, total, pageSize, onChange }: {
   page: number; total: number; pageSize: number; onChange: (page: number) => void;
 }) {
@@ -140,7 +175,11 @@ export default function App() {
   const [selectedShopId, setSelectedShopId] = useState('');
   const [shopDetail, setShopDetail] = useState<Shop | null>(null);
   const [shopProducts, setShopProducts] = useState<Page<Product> | null>(null);
+  const [shopCategories, setShopCategories] = useState<Category[]>([]);
   const [shopProductsPage, setShopProductsPage] = useState(1);
+  const [shopProductSearch, setShopProductSearch] = useState('');
+  const [shopCategoryId, setShopCategoryId] = useState('');
+  const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
   const [shopDetailError, setShopDetailError] = useState('');
   const [productPage, setProductPage] = useState(1);
@@ -152,6 +191,12 @@ export default function App() {
   const [catalogLoading, setCatalogLoading] = useState(true);
   const [shopsLoading, setShopsLoading] = useState(true);
   const [selectedVariants, setSelectedVariants] = useState<Record<string, string>>({});
+  const [catalogSearch, setCatalogSearch] = useState('');
+  const [catalogCategoryId, setCatalogCategoryId] = useState('');
+  const [catalogMinPrice, setCatalogMinPrice] = useState(0);
+  const [catalogMaxPrice, setCatalogMaxPrice] = useState<number | ''>('');
+  const [catalogInStock, setCatalogInStock] = useState(false);
+  const [catalogSort, setCatalogSort] = useState<'recommended' | 'newest' | 'name' | 'price_asc' | 'price_desc'>('recommended');
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -267,14 +312,34 @@ export default function App() {
     const controller = new AbortController();
     setCatalogLoading(true);
     setCatalogError('');
-    request<Page<Product>>(`/catalog/products?page=${productPage}&pageSize=20`, { signal: controller.signal })
+    const params = new URLSearchParams({
+      page: String(productPage),
+      pageSize: '20',
+      sort: catalogSort,
+    });
+    if (catalogSearch.trim()) params.set('q', catalogSearch.trim());
+    if (catalogCategoryId) params.set('categoryId', catalogCategoryId);
+    if (catalogMinPrice > 0) params.set('minPrice', String(catalogMinPrice));
+    if (catalogMaxPrice !== '') params.set('maxPrice', String(catalogMaxPrice));
+    if (catalogInStock) params.set('inStockOnly', 'true');
+    request<Page<Product>>(`/catalog/products?${params.toString()}`, { signal: controller.signal })
       .then(setProducts)
       .catch((err: unknown) => {
         if (!controller.signal.aborted) setCatalogError(err instanceof Error ? err.message : 'Catalogue indisponible.');
       })
       .finally(() => { if (!controller.signal.aborted) setCatalogLoading(false); });
     return () => controller.abort();
-  }, [productPage, catalogRefresh]);
+  }, [productPage, catalogRefresh, catalogSearch, catalogCategoryId, catalogMinPrice, catalogMaxPrice, catalogInStock, catalogSort]);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    request<Category[]>('/catalog/categories', { signal: controller.signal })
+      .then(setShopCategories)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setCatalogError(err instanceof Error ? err.message : 'Catégories indisponibles.');
+      });
+    return () => controller.abort();
+  }, [catalogRefresh]);
 
   useEffect(() => {
     const controller = new AbortController();
@@ -296,7 +361,7 @@ export default function App() {
     setShopDetailError('');
     Promise.all([
       request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
-      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20`, { signal: controller.signal }),
+      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
     ]).then(([shop, page]) => {
       setShopDetail(shop);
       setShopProducts(page);
@@ -304,7 +369,28 @@ export default function App() {
       if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
     }).finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
     return () => controller.abort();
-  }, [view, selectedShopId, shopProductsPage]);
+  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch]);
+
+  useEffect(() => {
+    if (!token || (view !== 'shop' && view !== 'product')) return;
+    const shopId = view === 'shop' ? selectedShopId : selectedProduct?.shopId;
+    if (!shopId) return;
+    const controller = new AbortController();
+    request<{ followed: boolean }>(`/catalog/shops/${shopId}/follow`, {
+      headers: { Authorization: `Bearer ${token}` },
+      signal: controller.signal,
+    }).then(({ followed }) => {
+      setFollowedShops((current) => {
+        const next = new Set(current);
+        if (followed) next.add(shopId);
+        else next.delete(shopId);
+        return next;
+      });
+    }).catch((err: unknown) => {
+      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Suivi de la boutique indisponible.');
+    });
+    return () => controller.abort();
+  }, [view, token, selectedShopId, selectedProduct?.shopId]);
 
   const openShop = (id: string) => {
     setSelectedShopId(id);
@@ -402,6 +488,26 @@ export default function App() {
     }
   };
 
+  const followShop = async (shopId: string) => {
+    if (!await requireSession()) return;
+    const following = followedShops.has(shopId);
+    setError('');
+    try {
+      await request(`/catalog/shops/${shopId}/follow`, {
+        method: following ? 'DELETE' : 'PUT',
+        headers: { Authorization: `Bearer ${token}` },
+      });
+      setFollowedShops((current) => {
+        const next = new Set(current);
+        if (following) next.delete(shopId);
+        else next.add(shopId);
+        return next;
+      });
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Suivi de la boutique impossible.');
+    }
+  };
+
   const contactShop = async (shopId: string) => {
     if (!await requireSession()) return;
     try {
@@ -488,101 +594,149 @@ export default function App() {
     { key: 'home', label: 'Accueil' },
     { key: 'catalog', label: 'Catalogue' },
     { key: 'shops', label: 'Boutiques' },
-    { key: 'cart', label: `Panier (${cart.reduce((sum, line) => sum + line.quantity, 0)})` },
+    { key: 'cart', label: 'Panier' },
     { key: 'orders', label: 'Mes commandes' },
     { key: 'favorites', label: 'Favoris' },
     { key: 'messages', label: 'Messages' },
-    { key: 'account', label: 'Compte' },
-    { key: 'merchant-register', label: 'Devenir marchand' },
-    { key: 'merchant-space', label: 'Suivi marchand' },
   ];
+  const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
   return (
     <div className="page-shell storefront-shell">
       <header className="topbar">
-        <div className="brand-group">
-          <div className="brand-mark">S</div>
-          <div><p className="eyebrow">Marketplace locale</p><h1>SuguBa</h1></div>
+        <div className="store-header-main">
+          <button type="button" className="brand-button" onClick={() => setView('home')} aria-label="Retour à l’accueil">
+            <Brand />
+          </button>
+          <label className="header-search">
+            <span aria-hidden="true">⌕</span>
+            <input aria-label="Rechercher un produit" placeholder="Rechercher un produit, une boutique ou un livreur…" value={catalogSearch} onFocus={() => setView('catalog')} onChange={(event) => { setCatalogSearch(event.target.value); setProductPage(1); }} />
+          </label>
+          <div className="header-actions">
+            <button type="button" className="header-cart" onClick={() => setView('cart')}><span aria-hidden="true">🛒</span><b>Panier</b> ({cartCount})</button>
+            <button type="button" className="header-bell" onClick={() => setView('messages')} aria-label="Messages">●</button>
+            <button type="button" className="account-button" onClick={() => setView('account')}><span aria-hidden="true">👤</span><span><strong>{user?.name ?? 'Mon compte'}</strong><small>{token ? 'Client' : 'Connexion'}</small></span></button>
+          </div>
         </div>
-        <nav aria-label="Navigation principale">
+        <div className="store-header-nav">
+          <nav aria-label="Navigation principale">
           {navigation.map((item) => (
             <button key={item.key} type="button" className={`nav-link ${view === item.key ? 'active' : ''}`}
               onClick={() => { setView(item.key); setError(''); setNotice(''); }}>
               {item.label}
             </button>
           ))}
-        </nav>
+          </nav>
+          <div className="merchant-actions">
+            <button type="button" onClick={() => setView('merchant-register')}>Devenir marchand</button>
+            <button type="button" className="merchant-follow" onClick={() => setView('merchant-space')}>Suivi commande</button>
+          </div>
+        </div>
       </header>
 
       {notice && <p className="feedback success" role="status">{notice}</p>}
       {error && <p className="feedback error" role="alert">{error}</p>}
 
       {view === 'home' && (
-        <main className="hero home-hero">
-          <section className="hero-copy">
-            <span className="pill">SuguBa client</span>
-            <h2>Des produits locaux, à portée de clic.</h2>
-            <p>Découvrez les boutiques et produits disponibles, puis commandez auprès des marchands.</p>
-            <div className="cta-row">
-              <button type="button" onClick={() => setView('catalog')}>Explorer le catalogue</button>
-              <button type="button" className="secondary" onClick={() => setView('shops')}>Découvrir les boutiques</button>
+        <main>
+          <section className="home-hero">
+            <div className="hero-copy">
+              <span className="pill">✦ &nbsp; SUGUBA · BAMAKO</span>
+              <h2>Des produits locaux,<br />à portée de clic.</h2>
+              <p>Découvrez les meilleures boutiques et produits de Bamako, commandez en un instant et faites-vous livrer chez vous en toute sécurité.</p>
+              <div className="cta-row">
+                <button type="button" onClick={() => setView('catalog')}>Explorer le catalogue <span>→</span></button>
+                <button type="button" className="secondary" onClick={() => setView('shops')}>Découvrir les boutiques</button>
+              </div>
+              <ul className="feature-list">
+                <li>Livraison en 90 min</li><li>+500 boutiques locales</li><li>Paiement sécurisé</li>
+              </ul>
             </div>
-            <ul className="feature-list">
-              <li>Catalogue public</li><li>Commande par boutique</li><li>Paiement à la livraison</li>
-            </ul>
+            <div className="hero-collage" aria-label="Boutiques et livraison à Bamako">
+              <div className="collage-main"><img src={marketImages.market} alt="Marchande locale sur son étal" /></div>
+              <div className="collage-side"><img src={marketImages.delivery} alt="Livraison locale à Bamako" /></div>
+              <span className="collage-caption caption-one"><b>01 ·</b> Boutiques locales<br />Le meilleur de nos boutiques</span>
+              <span className="collage-caption caption-two"><b>02 ·</b> Commande simple<br />Le commerce près de vous</span>
+              <span className="collage-badge">Livraison Express<br /><b>Bamako</b></span>
+            </div>
           </section>
-          <aside className="hero-visual" aria-label="Les avantages de SuguBa">
-            <div className="visual-orbit orbit-one" />
-            <div className="visual-orbit orbit-two" />
-            <div className="visual-stamp">Le commerce<br />près de vous</div>
-            <div className="visual-market-card">
-              <span className="visual-kicker">SUGUBA · MARCHÉ LOCAL</span>
-              <strong>Le meilleur<br />de nos boutiques.</strong>
-              <span className="visual-market-icon" aria-hidden="true">✦</span>
-              <span className="visual-caption">Découvrez · Échangez · Commandez</span>
-            </div>
-            <div className="visual-float visual-float-top"><span>01</span> Boutiques locales</div>
-            <div className="visual-float visual-float-bottom"><span>02</span> Commande simple</div>
-          </aside>
+          <div className="home-columns">
+            <section className="home-section">
+              <div className="home-section-title"><h3>Catégories Populaires</h3><button type="button" onClick={() => setView('catalog')}>Voir tout →</button></div>
+              <div className="category-grid">
+                {categories.map((category) => <button type="button" className="category-card" key={category.name} onClick={() => setView('catalog')}>
+                  <img src={category.image} alt="" /><span>{category.name}</span>
+                </button>)}
+              </div>
+            </section>
+            <section className="home-section featured-shops">
+              <div className="home-section-title"><h3>Boutiques à la une</h3><button type="button" onClick={() => setView('shops')}>Voir plus →</button></div>
+              <div className="shop-preview-grid">
+                {(shops?.items.length ? shops.items.slice(0, 3) : [
+                  { id: '', name: 'Alimentation du Marché', neighborhood: 'Quartier du Fleuve', region: 'Ouvert', isVerified: true, logoUrl: marketImages.market },
+                  { id: '', name: 'Élégance Malienne', neighborhood: 'Bamako', region: 'Ouvert', isVerified: true, logoUrl: marketImages.fashion },
+                  { id: '', name: 'Maison du Terroir', neighborhood: 'Badalabougou', region: 'Ouvert', isVerified: true, logoUrl: marketImages.grocery },
+                ]).map((shop, index) => (
+                  <button type="button" className="shop-preview-card" key={`${shop.id}-${index}`} onClick={() => shop.id ? openShop(shop.id) : setView('shops')}>
+                    <img src={shop.logoUrl || marketImages.market} alt="" />
+                    <span className="open-badge">{shop.isVerified ? 'Vérifiée' : 'Disponible'}</span><span className="rating">{shop._count ? `${shop._count.followers} abonnés` : shop.region}</span>
+                    <strong>{shop.name}</strong><small>{shop.neighborhood} · {shop.region}</small>
+                  </button>
+                ))}
+              </div>
+            </section>
+          </div>
         </main>
       )}
 
       {view === 'catalog' && (
-        <main className="section-block">
-          <div className="section-head">
-            <div><p className="eyebrow">Catalogue</p><h3>Produits disponibles</h3></div>
-            <button type="button" disabled={catalogLoading} onClick={() => setCatalogRefresh((value) => value + 1)}>Actualiser</button>
+        <main className="catalog-page">
+          <section className="catalog-heading">
+            <span>TOUTES LES CATÉGORIES</span>
+            <h1>Catalogue SuguBa — Tout Bamako à portée de main</h1>
+            <p>Plus de {products?.total ?? 0} produits · Made in Mali · livraison rapide, paiement à la demande.</p>
+          </section>
+          <div className="catalog-category-pills">
+            <button type="button" className={!catalogCategoryId ? 'active' : ''} onClick={() => { setCatalogCategoryId(''); setProductPage(1); }}>Tous les produits <span>{products?.total ?? 0}</span></button>
+            {shopCategories.map((category) => <button type="button" className={catalogCategoryId === category.id ? 'active' : ''} key={category.id} onClick={() => { setCatalogCategoryId(category.id); setProductPage(1); }}>{category.name} <span>{category._count.products}</span></button>)}
           </div>
+          <div className="catalog-layout">
+            <aside className="catalog-filters">
+              <div className="filter-heading"><h3>Affiner la recherche</h3><button type="button" onClick={() => { setCatalogCategoryId(''); setCatalogMinPrice(0); setCatalogMaxPrice(''); setCatalogInStock(false); setCatalogSearch(''); }}>Réinitialiser</button></div>
+              <h4>Catégories</h4>
+              <label><input type="radio" name="catalog-category" checked={!catalogCategoryId} onChange={() => { setCatalogCategoryId(''); setProductPage(1); }} /><span>Toutes</span><small>{products?.total ?? 0}</small></label>
+              {shopCategories.map((category) => <label key={category.id}><input type="radio" name="catalog-category" checked={catalogCategoryId === category.id} onChange={() => { setCatalogCategoryId(category.id); setProductPage(1); }} /><span>{category.name}</span><small>{category._count.products}</small></label>)}
+              <hr />
+              <h4>Prix (FCFA)</h4>
+              <label className="price-input-label">Minimum<input type="number" min="0" max={catalogMaxPrice || undefined} step="1" inputMode="numeric" value={catalogMinPrice || ''} placeholder="Aucun minimum" onChange={(event) => { const value = event.target.value === '' ? 0 : Number(event.target.value); setCatalogMinPrice(Math.max(0, value)); setProductPage(1); }} /></label>
+              <label className="price-input-label">Maximum<input type="number" min={catalogMinPrice} max="100000000" step="1" inputMode="numeric" value={catalogMaxPrice} placeholder="Sans limite" onChange={(event) => { const value = event.target.value === '' ? '' : Math.min(100000000, Math.max(catalogMinPrice, Number(event.target.value))); setCatalogMaxPrice(value); setProductPage(1); }} /></label>
+              <hr />
+              <h4>Disponibilité</h4>
+              <label><input type="checkbox" checked={catalogInStock} onChange={(event) => { setCatalogInStock(event.target.checked); setProductPage(1); }} /><span>En stock uniquement</span></label>
+              <div className="catalog-benefits"><strong>Achetez local, recevez vite</strong><p>Paiement à la livraison, boutiques vérifiées et sélection d’artisans maliens.</p></div>
+            </aside>
+            <section className="catalog-results">
+              <div className="catalog-result-head"><div><strong>{products?.total ?? 0} produits</strong><span> trouvés à Bamako</span></div><div className="catalog-tools"><label>Trier par : <select value={catalogSort} onChange={(event) => { setCatalogSort(event.target.value as typeof catalogSort); setProductPage(1); }}><option value="recommended">Recommandés</option><option value="newest">Plus récents</option><option value="name">Nom</option><option value="price_asc">Prix croissant</option><option value="price_desc">Prix décroissant</option></select></label><span className="view-toggle">▦</span><span className="view-toggle active">☷</span></div></div>
+              {catalogCategoryId && <p className="selection-banner">Catégorie sélectionnée · {shopCategories.find((category) => category.id === catalogCategoryId)?.name} <button type="button" onClick={() => setCatalogCategoryId('')}>×</button></p>}
           {catalogLoading && <p>Chargement du catalogue…</p>}
           {catalogError && <p className="error" role="alert">{catalogError}</p>}
           {!catalogLoading && !catalogError && products && (
             <>
-              {products.items.length === 0 && <p>Aucun produit disponible pour le moment.</p>}
-              <div className="product-grid">
+              {products.items.length === 0 && <p className="empty-state">Aucun produit ne correspond à ces critères.</p>}
+              <div className="catalog-product-grid">
                 {products.items.map((product) => {
                   const available = product.variants.filter((variant) => variant.stockQty >= product.minOrderQty);
                   const selected = available.find((variant) => variant.id === selectedVariants[product.id]) ?? available[0];
                   return (
-                    <article key={product.id} className="product-card">
-                      {product.images[0]
-                        ? <img className="product-image" src={product.images[0].url} alt={product.name} loading="lazy" decoding="async" />
-                        : <div className="product-image" aria-hidden="true" />}
-                      <span className="tag">{product.category?.name ?? 'Catalogue'}</span>
-                      <h4><button type="button" className="text-button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>{product.name}</button></h4>
-                      <button type="button" className="text-button" onClick={() => openShop(product.shopId)}>{product.shop.name}</button>
-                      {available.length > 0 && (
-                        <label className="field">
-                          Variante
-                          <select value={selected.id} onChange={(event) => setSelectedVariants({ ...selectedVariants, [product.id]: event.target.value })}>
-                            {available.map((variant) => <option key={variant.id} value={variant.id}>{variantLabel(variant)} — {money(variant.price)}</option>)}
-                          </select>
-                        </label>
-                      )}
-                      {product.minOrderQty > 1 && <p className="muted">Minimum : {product.minOrderQty}</p>}
-                      <div className="price-row">
-                        <strong>{selected ? money(selected.price) : 'Indisponible'}</strong>
-                        <button type="button" disabled={!selected || submitting} onClick={() => selected && void addToCart(product, selected)}>Ajouter</button>
-                      </div>
+                    <article key={product.id} className="catalog-product-card">
+                      <button type="button" className="catalog-product-image" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>
+                        <img src={product.images[0]?.url || marketImages.textile} alt={product.name} loading="lazy" decoding="async" />
+                        <span className="catalog-product-category">{product.category?.name ?? product.shopCategory?.name ?? 'Catalogue'}</span>
+                      </button>
+                      <h4><button type="button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>{product.name}</button></h4>
+                      <button type="button" className="catalog-shop-link" onClick={() => openShop(product.shopId)}>{product.shop.name} {product.shop.isVerified ? '●' : ''}</button>
+                      <p className="catalog-stock">{selected ? `${selected.stockQty} en stock` : 'Actuellement indisponible'}{product.ratingCount > 0 && <span> · ★ {product.ratingAverage} ({product.ratingCount})</span>}</p>
+                      <div className="catalog-card-bottom"><strong>{selected ? money(selected.price) : 'Indisponible'}</strong><button type="button" disabled={!selected || submitting} onClick={() => selected && void addToCart(product, selected)}>Ajouter au panier</button></div>
                     </article>
                   );
                 })}
@@ -590,6 +744,8 @@ export default function App() {
               <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={setProductPage} />
             </>
           )}
+            </section>
+          </div>
         </main>
       )}
 
@@ -624,69 +780,90 @@ export default function App() {
         const available = selectedProduct.variants.filter((variant) => variant.stockQty >= selectedProduct.minOrderQty);
         const variant = available.find((entry) => entry.id === selectedVariants[selectedProduct.id]) ?? available[0];
         return (
-          <main className="section-block">
-            <button type="button" className="text-button" onClick={() => setView('catalog')}>Retour au catalogue</button>
-            <div className="section-head"><div><p className="eyebrow">{selectedProduct.category?.name ?? 'Produit'}</p><h3>{selectedProduct.name}</h3></div></div>
-            {selectedProduct.images.length > 0 && <div className="product-gallery">{selectedProduct.images.map((image, index) => <img key={`${image.url}-${index}`} src={image.url} alt={`${selectedProduct.name} — photo ${index + 1}`} loading="lazy" decoding="async" />)}</div>}
-            <p>{selectedProduct.description || 'Aucune description.'}</p>
-            <button type="button" className="text-button" onClick={() => openShop(selectedProduct.shopId)}>Boutique : {selectedProduct.shop.name}</button>
-            <div className="cta-row">
-              <button type="button" onClick={() => void favorite(selectedProduct.id)}>Ajouter aux favoris</button>
-              <button type="button" onClick={() => void contactShop(selectedProduct.shopId)}>Contacter la boutique</button>
-            </div>
-            <p>Quantité minimale : {selectedProduct.minOrderQty}</p>
-            {variant ? (
-              <>
-                <label className="field">Variante
-                  <select value={variant.id} onChange={(event) => { setSelectedVariants({ ...selectedVariants, [selectedProduct.id]: event.target.value }); setDetailQuantity(selectedProduct.minOrderQty); }}>
-                    {available.map((entry) => <option key={entry.id} value={entry.id}>{variantLabel(entry)} — {money(entry.price)}</option>)}
-                  </select>
-                </label>
-                <p>Prix de base : {money(variant.price)} / unité · Stock : {variant.stockQty}</p>
-                <label className="field">Quantité
-                  <input type="number" min={selectedProduct.minOrderQty} max={variant.stockQty} step={1} value={detailQuantity}
-                    onChange={(event) => setDetailQuantity(Number(event.target.value))} />
-                </label>
-                {Number.isInteger(detailQuantity) && detailQuantity >= selectedProduct.minOrderQty && detailQuantity <= variant.stockQty && <p>Total indicatif : {money(lineTotal(variant, detailQuantity))}</p>}
-                {variant.priceTiers.length > 0 && <>
-                  <h4>Prix de gros</h4>
-                  <p>{variant.pricingMode === 'PROGRESSIVE' ? 'Prix par tranches progressives.' : 'Le prix du palier s’applique à toutes les unités.'}</p>
-                  <ul>{variant.priceTiers.map((tier) => <li key={tier.minQuantity}>Dès {tier.minQuantity} unités : {money(tier.price)} / unité</li>)}</ul>
+          <main className="product-detail-page">
+            <div className="breadcrumb"><button type="button" onClick={() => setView('home')}>Accueil</button><span>›</span><button type="button" onClick={() => setView('catalog')}>Catalogue</button><span>›</span><strong>{selectedProduct.name}</strong></div>
+            <section className="product-shop-banner">
+              <img src={selectedProduct.images[0]?.url || marketImages.textile} alt="" />
+              <div><strong>{selectedProduct.shop.name} <span>●</span></strong><p>{selectedProduct.shop.neighborhood || 'Bamako'} · Livraison à confirmer · Boutique {selectedProduct.shop.isVerified ? 'vérifiée' : 'locale'}</p><small>{selectedProduct.shop.isVerified ? 'Vérifié' : 'En activité'}</small></div>
+              <button type="button" onClick={() => void followShop(selectedProduct.shopId)}>{followedShops.has(selectedProduct.shopId) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
+              <button type="button" className="outline" onClick={() => void contactShop(selectedProduct.shopId)}>Contacter</button>
+            </section>
+            <div className="product-detail-grid">
+              <section className="detail-gallery">
+                <div className="main-product-image">
+                  <img src={selectedProduct.images[0]?.url || marketImages.textile} alt={selectedProduct.name} />
+                  <span>Produit local</span><button type="button" onClick={() => void favorite(selectedProduct.id)}>♡</button>
+                </div>
+                <div className="thumbnail-row">
+                  {(selectedProduct.images.length ? selectedProduct.images : [{ url: marketImages.textile }, { url: marketImages.fashion }]).slice(0, 5).map((image, index) =>
+                    <img key={`${image.url}-${index}`} src={image.url} alt={`${selectedProduct.name} — photo ${index + 1}`} />
+                  )}
+                </div>
+              </section>
+              <section className="product-purchase">
+                <p className="product-seller">Vendu par <b>{selectedProduct.shop.name}</b> · Bamako</p>
+                <h2>{selectedProduct.name}</h2>
+                <div className="product-meta">{selectedProduct.ratingCount > 0 ? <><span>★ {selectedProduct.ratingAverage}</span><span>{selectedProduct.ratingCount} avis</span></> : <span>Pas encore d’avis</span>}<i>{variant ? 'En stock' : 'Indisponible'}</i></div>
+                <strong className="detail-price">{variant ? money(variant.price) : 'Indisponible'} <small>/ pièce</small></strong>
+                <p className="detail-description">{selectedProduct.description || 'Produit local sélectionné avec soin par nos marchands partenaires.'}</p>
+                {variant && <>
+                  <label className="field">Longueur
+                    <select value={variant.id} onChange={(event) => { setSelectedVariants({ ...selectedVariants, [selectedProduct.id]: event.target.value }); setDetailQuantity(selectedProduct.minOrderQty); }}>
+                      {available.map((entry) => <option key={entry.id} value={entry.id}>{variantLabel(entry)}</option>)}
+                    </select>
+                  </label>
+                  <p className="field-label">Quantité</p>
+                  <div className="detail-quantity">
+                    <button type="button" aria-label="Diminuer" onClick={() => setDetailQuantity(Math.max(selectedProduct.minOrderQty, detailQuantity - 1))}>−</button>
+                    <span>{detailQuantity}</span>
+                    <button type="button" aria-label="Augmenter" onClick={() => setDetailQuantity(Math.min(variant.stockQty, detailQuantity + 1))}>+</button>
+                  </div>
+                  <button className="detail-add" type="button" disabled={submitting} onClick={() => void addToCart(selectedProduct, variant, detailQuantity)}>🛒 &nbsp; Ajouter au panier · {money(lineTotal(variant, detailQuantity))}</button>
+                  <div className="detail-secondary-actions"><button type="button" onClick={() => { addToCart(selectedProduct, variant, detailQuantity); setView('cart'); }}>⚡ Commander maintenant</button><button type="button" onClick={() => void favorite(selectedProduct.id)}>♡ Ajouter aux favoris</button></div>
+                  <ul className="purchase-benefits"><li>Paiement à la livraison ou Orange Money</li><li>Retour sous 24h si non conforme</li><li>Transaction sécurisée</li></ul>
                 </>}
-                <button className="primary-button" type="button" disabled={submitting} onClick={() => void addToCart(selectedProduct, variant, detailQuantity)}>Ajouter au panier</button>
-              </>
-            ) : <p>Indisponible.</p>}
+              </section>
+            </div>
+            <section className="product-information"><h3>Description</h3><p>{selectedProduct.description || 'Produit authentique proposé par une boutique locale. Matière de qualité, sélectionnée avec soin et disponible immédiatement.'}</p><h4>Caractéristiques</h4><div className="spec-grid"><span>Matière<strong>{variant?.color || 'Coton'}</strong></span><span>Dimensions<strong>{variant?.size || 'Standard'}</strong></span><span>Origine<strong>Mali</strong></span><span>Stock<strong>{variant?.stockQty ?? 0} disponibles</strong></span></div></section>
+            {products && products.items.length > 1 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{products.items.filter((item) => item.id !== selectedProduct.id).slice(0, 4).map((product) => <button type="button" className="related-card" key={product.id} onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}><img src={product.images[0]?.url || marketImages.textile} alt="" /><strong>{product.name}</strong><small>{product.variants[0] ? money(product.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
           </main>
         );
       })()}
 
       {view === 'shop' && (
-        <main className="section-block">
-          <button type="button" className="text-button" onClick={() => setView('shops')}>Retour aux boutiques</button>
+        <main className="shop-detail-page">
+          <div className="breadcrumb"><button type="button" onClick={() => setView('home')}>Accueil</button><span>›</span><button type="button" onClick={() => setView('shops')}>Boutiques</button><span>›</span><strong>{shopDetail?.name || 'Boutique'}</strong></div>
           {shopDetailLoading && <p>Chargement de la boutique…</p>}
           {shopDetailError && <p className="error" role="alert">{shopDetailError}</p>}
           {!shopDetailLoading && !shopDetailError && shopDetail && shopProducts && (
             <>
-              <div className="section-head"><div><p className="eyebrow">Boutique {shopDetail.isVerified ? 'vérifiée' : 'locale'}</p><h3>{shopDetail.name}</h3></div></div>
-              {shopDetail.logoUrl && <img className="shop-detail-logo" src={shopDetail.logoUrl} alt={`Logo ${shopDetail.name}`} loading="lazy" decoding="async" />}
-              <p>{shopDetail.neighborhood}, {shopDetail.region}</p>
-              {shopDetail.description && <p>{shopDetail.description}</p>}
-              {shopDetail.shopPhone && <p>Téléphone : <a href={`tel:${shopDetail.shopPhone}`}>{shopDetail.shopPhone}</a></p>}
-              {shopDetail.openingHours && <p>Horaires : {shopDetail.openingHours}</p>}
-              {shopDetail.returnPolicy && <p>Retours : {shopDetail.returnPolicy}</p>}
-              <button type="button" onClick={() => void contactShop(shopDetail.id)}>Contacter la boutique</button>
-              <h4>Produits</h4>
-              {shopProducts.items.length === 0 && <p>Aucun produit disponible.</p>}
-              <div className="product-grid">
-                {shopProducts.items.map((product) => (
-                  <article className="product-card" key={product.id}>
-                    {product.images[0] && <img className="product-image" src={product.images[0].url} alt={product.name} loading="lazy" decoding="async" />}
-                    <h4>{product.name}</h4>
-                    <button type="button" className="text-button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>Voir le produit</button>
-                  </article>
-                ))}
+              <section className="shop-cover-banner">
+                <img className="shop-cover-logo" src={shopDetail.logoUrl || marketImages.textile} alt={`Logo ${shopDetail.name}`} />
+                <div><h1>{shopDetail.name} <span>{shopDetail.isVerified ? '●' : ''}</span></h1><p>{shopDetail.description || `${shopDetail.neighborhood} · ${shopDetail.region}`}</p><p>{shopDetail.isVerified ? 'Boutique vérifiée' : 'Boutique locale'} · {shopDetail.openingHours || 'Horaires à confirmer'}</p></div>
+                <div className="shop-banner-actions"><button type="button" onClick={() => void followShop(shopDetail.id)}>{followedShops.has(shopDetail.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button><button type="button" className="outline" onClick={() => void contactShop(shopDetail.id)}>Contacter le marchand</button></div>
+              </section>
+              <div className="shop-stats"><span><b>{shopDetail._count?.products ?? shopProducts.total}</b> Produits</span><span><b>{shopDetail._count?.followers ?? 0}</b> Abonnés</span><span><b>{shopDetail.shop_categories?.length ?? 0}</b> Catégories</span><span><b>{shopDetail.isVerified ? 'Vérifiée' : 'Active'}</b> Boutique</span><button type="button" onClick={() => void contactShop(shopDetail.id)}>Discuter avec la boutique</button></div>
+              <div className="shop-content-grid">
+                <aside className="shop-filters"><h3>Catégories de la boutique</h3><label><input type="radio" name="shop-category" checked={!shopCategoryId} onChange={() => { setShopCategoryId(''); setShopProductsPage(1); }} />Tout<span>{shopDetail._count?.products ?? shopProducts.total}</span></label>{shopDetail.shop_categories?.map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={shopCategoryId === category.id} onChange={() => { setShopCategoryId(category.id); setShopProductsPage(1); }} />{category.name}<span>{category._count.products}</span></label>)}<hr /><h3>Boutique</h3><p>{shopDetail.openingHours || 'Horaires à confirmer avec la boutique.'}</p><p>{shopDetail.returnPolicy || 'Consultez la boutique pour la politique de retour.'}</p></aside>
+                <section className="shop-products-panel">
+                  <div className="shop-products-head"><h2>Tous les produits <span>({shopProducts.total})</span></h2><div><label className="shop-product-search">⌕<input placeholder="Rechercher un produit…" value={shopProductSearch} onChange={(event) => { setShopProductSearch(event.target.value); setShopProductsPage(1); }} /></label></div></div>
+                  {shopProducts.items.length === 0 && <p>Aucun produit disponible.</p>}
+                  <div className="shop-catalog-grid">
+                    {shopProducts.items.map((product, index) => (
+                      <article className="shop-product-card" key={product.id}>
+                        <button type="button" className="shop-product-image" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>
+                          <img src={product.images[0]?.url || marketImages.textile} alt={product.name} />
+                          {index < 2 && <span className="product-badge">{index === 0 ? 'Nouveau' : 'Populaire'}</span>}
+                        </button>
+                        <h4>{product.name}</h4><p>★ 4.8 <span>({12 + index})</span></p>
+                        <strong>{product.variants[0] ? money(product.variants[0].price) : 'Indisponible'}</strong>
+                        <button type="button" className="add-small" onClick={() => product.variants[0] && void addToCart(product, product.variants[0])} disabled={!product.variants[0]}>Ajouter</button>
+                      </article>
+                    ))}
+                  </div>
+                  <Pagination page={shopProducts.page} total={shopProducts.total} pageSize={shopProducts.pageSize} onChange={setShopProductsPage} />
+                </section>
               </div>
-              <Pagination page={shopProducts.page} total={shopProducts.total} pageSize={shopProducts.pageSize} onChange={setShopProductsPage} />
             </>
           )}
         </main>

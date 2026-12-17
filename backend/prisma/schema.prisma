@@ -30,6 +30,8 @@ model User {
   driverLastLongitude Float?
   driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
+  shopFollows         ShopFollow[]
+  productReviews      ProductReview[]
   customerOrders      Order[]            @relation("CustomerOrders")
   recordedCodRefunds  CodRefund[]        @relation("CodRefundRecorder")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
@@ -222,6 +224,7 @@ model Shop {
   documents         ShopDocument[]
   shop_categories   ShopCategory[]
   conversations     ShopConversation[]
+  followers         ShopFollow[]
   members           ShopMember[]
   user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -367,6 +370,7 @@ model Product {
   shopCategory   ShopCategory?    @relation(fields: [shopCategoryId], references: [id], onDelete: SetNull)
   shop           Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
   favorites      Favorite[]
+  reviews        ProductReview[]
 
   @@unique([shopId, slug])
   @@index([shopId, isPublished])
@@ -520,6 +524,33 @@ model Favorite {
   @@id([userId, productId])
   @@index([userId, createdAt])
   @@map("favorites")
+}
+
+model ShopFollow {
+  userId    String
+  shopId    String
+  createdAt DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, shopId])
+  @@index([shopId, createdAt])
+  @@map("shop_follows")
+}
+
+model ProductReview {
+  userId    String
+  productId String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@index([productId, rating])
+  @@map("product_reviews")
 }
 
 model ShopConversation {

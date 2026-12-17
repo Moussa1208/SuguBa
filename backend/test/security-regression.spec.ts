@@ -113,6 +113,9 @@ describe('security regressions', () => {
       neighborhood: true,
       region: true,
       isVerified: true,
+      bannerUrl: true,
+      openingHours: true,
+      _count: { select: { products: { where: { isPublished: true } }, followers: true } },
     });
     expect(query.skip).toBe(10);
     expect(prisma.shop.count).toHaveBeenCalledWith({ where: query.where });
@@ -134,11 +137,47 @@ describe('security regressions', () => {
       id: 'shop-1',
       ...publicShopWhere(),
     });
+
     expect(shopQuery.select).not.toHaveProperty('payoutPhone');
     await service.publicProducts({ shopId: 'shop-1', page: 1, pageSize: 20 });
     expect(prisma.product.findMany).toHaveBeenCalledWith(expect.objectContaining({
       where: expect.objectContaining({ shopId: 'shop-1', isPublished: true }),
     }));
+  });
+
+  it('filters public products by search, stock and price without exposing private shops', async () => {
+    const prisma = {
+      product: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(0),
+      },
+    };
+    const service = new CatalogService(prisma as unknown as PrismaService);
+    await service.publicProducts({
+      q: 'wax',
+      shopId: 'shop-1',
+      minPrice: 5000,
+      maxPrice: 15000,
+      inStockOnly: true,
+      page: 1,
+      pageSize: 20,
+    });
+    const query = prisma.product.findMany.mock.calls[0][0];
+    expect(query.where).toEqual(expect.objectContaining({
+      isPublished: true,
+      shopId: 'shop-1',
+      shop: publicShopWhere(),
+      variants: {
+        some: {
+          stockQty: { gt: 0 },
+          price: { gte: 5000, lte: 15000 },
+        },
+      },
+    }));
+    expect(query.where.OR).toEqual(expect.arrayContaining([
+      { name: { contains: 'wax', mode: 'insensitive' } },
+      { shop: { is: { name: { contains: 'wax', mode: 'insensitive' } } } },
+    ]));
   });
 
   it('lets authorized merchants configure tiers without changing them on stock-only edits', async () => {
