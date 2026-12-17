@@ -74,6 +74,10 @@ test('variant labels combine size and color, or fall back to Standard', () => {
   assert.equal(variantLabel(makeVariant({ size: 'L', color: 'Noir' })), 'L · Noir');
 });
 
+test('variant labels display color when size is absent', () => {
+  assert.equal(variantLabel(makeVariant({ color: 'Noir' })), 'Noir');
+});
+
 test('formats numeric and string prices in French locale with FCFA', () => {
   assert.equal(money(1500), '1\u202f500 FCFA');
   assert.equal(money('2500.75'), '2\u202f500,75 FCFA');
@@ -81,4 +85,8 @@ test('formats numeric and string prices in French locale with FCFA', () => {
 
 test('limits displayed prices to two fractional digits', () => {
   assert.equal(money(1234.567), '1\u202f234,57 FCFA');
+});
+
+test('formats a zero price without fractional digits', () => {
+  assert.equal(money(0), '0 FCFA');
 });
