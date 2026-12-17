@@ -20,6 +20,7 @@ import { useOrdersData } from './hooks/useOrdersData';
 import { useShopData } from './hooks/useShopData';
 import { useFavoritesData } from './hooks/useFavoritesData';
 import { useMessagesData } from './hooks/useMessagesData';
+import { useShopFollowData } from './hooks/useShopFollowData';
 import type {
   Variant, Product, Shop, Category, CartLine, User, Order,
   View, Conversation, ApiPage,
@@ -44,7 +45,6 @@ export default function App() {
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
-  const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -61,6 +61,8 @@ export default function App() {
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');
   const [error, setError] = useState('');
+  const { followedShops, setFollowedShops } =
+    useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);
   const [uncertain, setUncertain] = useState(false);
   const [uncertainShop, setUncertainShop] = useState('');
   const [messageBody, setMessageBody] = useState('');
@@ -120,26 +122,6 @@ export default function App() {
     return () => { active = false; };
   }, [view, token, googleClientId, finishLogin]);
 
-  useEffect(() => {
-    if (!token || (view !== 'shop' && view !== 'product')) return;
-    const shopId = view === 'shop' ? selectedShopId : selectedProduct?.shopId;
-    if (!shopId) return;
-    const controller = new AbortController();
-    request<{ followed: boolean }>(`/catalog/shops/${shopId}/follow`, {
-      headers: { Authorization: `Bearer ${token}` },
-      signal: controller.signal,
-    }).then(({ followed }) => {
-      setFollowedShops((current) => {
-        const next = new Set(current);
-        if (followed) next.add(shopId);
-        else next.delete(shopId);
-        return next;
-      });
-    }).catch((err: unknown) => {
-      if (!controller.signal.aborted) setError(err instanceof Error ? err.message : 'Suivi de la boutique indisponible.');
-    });
-    return () => controller.abort();
-  }, [view, token, selectedShopId, selectedProduct?.shopId]);
 
   const openShop = (id: string) => {
     setSelectedShopId(id);
