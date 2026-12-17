@@ -12,8 +12,6 @@ import HomeSection from './components/HomeSection';
 import ShopDetailSection from './components/ShopDetailSection';
 import MerchantPortal from './MerchantPortal';
 import { request } from './services/api/client';
-import { money, variantLabel } from './utils/marketplace';
-import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
 import { useOrdersData } from './hooks/useOrdersData';
@@ -26,8 +24,7 @@ import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
 import { useCustomerSession } from './hooks/useCustomerSession';
 import type {
-  Variant, Product, Shop, Category, User, Order,
-  View, Conversation, ApiPage,
+  Product, User, View, Conversation,
 } from './types/marketplace';
 
 export default function App() {
