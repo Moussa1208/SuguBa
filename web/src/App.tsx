@@ -18,6 +18,7 @@ import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
 import { useOrdersData } from './hooks/useOrdersData';
 import { useShopData } from './hooks/useShopData';
+import { useFavoritesData } from './hooks/useFavoritesData';
 import type {
   Variant, Product, Shop, Category, CartLine, User, Order,
   View, Conversation, Message, ApiPage,
@@ -63,6 +64,8 @@ export default function App() {
   const [uncertainShop, setUncertainShop] = useState('');
   const [favorites, setFavorites] = useState<ApiPage<Product> | null>(null);
   const [favoritesPage, setFavoritesPage] = useState(1);
+  const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
+    useFavoritesData(token, view, refresh, setSectionError);
   const [conversations, setConversations] = useState<ApiPage<Conversation> | null>(null);
   const [conversationPage, setConversationPage] = useState(1);
   const [conversationId, setConversationId] = useState('');
@@ -118,19 +121,6 @@ export default function App() {
     }
     return () => { active = false; };
   }, [view, token, googleClientId, finishLogin]);
-
-  useEffect(() => {
-    if (!token || view !== 'favorites') return;
-    const controller = new AbortController();
-    setFavorites(null);
-    setSectionError('');
-    request<ApiPage<Product>>(`/favorites?page=${favoritesPage}&limit=20`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-    }).then(setFavorites).catch((err: unknown) => {
-      if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Favoris indisponibles.');
-    });
-    return () => controller.abort();
-  }, [token, view, favoritesPage, refresh]);
 
   useEffect(() => {
     if (!token || view !== 'messages') return;
