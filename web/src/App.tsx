@@ -43,8 +43,6 @@ export default function App() {
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
   const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
-  const { orders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
-    useOrdersData(view, token, user);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -55,6 +53,8 @@ export default function App() {
   const [token, setToken] = useState('');
   const sessionToken = useRef('');
   const [user, setUser] = useState<User | null>(null);
+  const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
+    useOrdersData(view, token, user);
   const [loginLoading, setLoginLoading] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [notice, setNotice] = useState('');

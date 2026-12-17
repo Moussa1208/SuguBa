@@ -30,5 +30,5 @@ export function useOrdersData(view: View, token: string, user: User | null) {
     if (view === 'orders') void loadOrders();
   }, [view, loadOrders]);
 
-  return { orders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders };
+  return { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders };
 }
