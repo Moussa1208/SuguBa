@@ -75,9 +75,11 @@ describe('Delivery OTP security', () => {
     );
 
     const data = updateMany.mock.calls[0][0].data;
-    expect(result.developmentOtp).toMatch(/^\d{6}$/);
-    expect(data.deliveryOtpHash).toBe(hashOtp('order-1', result.developmentOtp));
-    expect(data.deliveryOtpHash).not.toBe(result.developmentOtp);
+    const developmentOtp = result.developmentOtp;
+    if (!developmentOtp) throw new Error('Le code de développement doit être retourné en mode test.');
+    expect(developmentOtp).toMatch(/^\d{6}$/);
+    expect(data.deliveryOtpHash).toBe(hashOtp('order-1', developmentOtp));
+    expect(data.deliveryOtpHash).not.toBe(developmentOtp);
     expect(data.deliveryOtpExpiresAt.getTime() - data.deliveryOtpRequestedAt.getTime()).toBe(5 * 60 * 1000);
     expect(data.deliveryOtpAttempts).toBe(0);
   });
