@@ -1,5 +1,6 @@
 import type { Product, Page, Shop, View, Variant } from '../types/marketplace';
-import { money, marketImages } from '../utils/marketplace';
+import { money } from '../utils/marketplace';
+import { marketImages } from '../constants/marketplace';
 import { Pagination } from './shared';
 
 type Props = {
