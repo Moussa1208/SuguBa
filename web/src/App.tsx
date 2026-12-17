@@ -16,8 +16,9 @@ import { money, variantLabel, lineTotal } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
+import { useShopData } from './hooks/useShopData';
 import type {
-  Variant, Product, Shop, Category, Page, CartLine, User, Order,
+  Variant, Product, Shop, Category, CartLine, User, Order,
   View, Conversation, Message, ApiPage,
 } from './types/marketplace';
 
@@ -32,21 +33,15 @@ export default function App() {
     catalogMaxPrice, setCatalogMaxPrice, catalogInStock, setCatalogInStock,
     catalogSort, setCatalogSort,
   } = useCatalogData();
-  const [shops, setShops] = useState<Page<Shop> | null>(null);
   const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
   const [selectedShopId, setSelectedShopId] = useState('');
-  const [shopDetail, setShopDetail] = useState<Shop | null>(null);
-  const [shopProducts, setShopProducts] = useState<Page<Product> | null>(null);
-  const [shopProductsPage, setShopProductsPage] = useState(1);
-  const [shopProductSearch, setShopProductSearch] = useState('');
-  const [shopCategoryId, setShopCategoryId] = useState('');
+  const {
+    shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
+    shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopDetailLoading, shopDetailError, shopPage, setShopPage,
+    shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
+  } = useShopData(view, selectedShopId);
   const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
-  const [shopDetailLoading, setShopDetailLoading] = useState(false);
-  const [shopDetailError, setShopDetailError] = useState('');
-  const [shopPage, setShopPage] = useState(1);
-  const [shopsRefresh, setShopsRefresh] = useState(0);
-  const [shopsError, setShopsError] = useState('');
-  const [shopsLoading, setShopsLoading] = useState(true);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -157,36 +152,6 @@ export default function App() {
     }
     return () => controller.abort();
   }, [token, view, conversationPage, conversationId, messagePage, refresh]);
-
-  useEffect(() => {
-    const controller = new AbortController();
-    setShopsLoading(true);
-    setShopsError('');
-    request<Page<Shop>>(`/catalog/shops?page=${shopPage}&pageSize=20`, { signal: controller.signal })
-      .then(setShops)
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setShopsError(err instanceof Error ? err.message : 'Boutiques indisponibles.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setShopsLoading(false); });
-    return () => controller.abort();
-  }, [shopPage, shopsRefresh]);
-
-  useEffect(() => {
-    if (view !== 'shop' || !selectedShopId) return;
-    const controller = new AbortController();
-    setShopDetailLoading(true);
-    setShopDetailError('');
-    Promise.all([
-      request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
-      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
-    ]).then(([shop, page]) => {
-      setShopDetail(shop);
-      setShopProducts(page);
-    }).catch((err: unknown) => {
-      if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
-    }).finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
-    return () => controller.abort();
-  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch]);
 
   useEffect(() => {
     if (!token || (view !== 'shop' && view !== 'product')) return;

@@ -1,0 +1,55 @@
+import { useEffect, useState } from 'react';
+import { request } from '../services/api/client';
+import type { Page, Product, Shop, View } from '../types/marketplace';
+
+export function useShopData(view: View, selectedShopId: string) {
+  const [shops, setShops] = useState<Page<Shop> | null>(null);
+  const [shopDetail, setShopDetail] = useState<Shop | null>(null);
+  const [shopProducts, setShopProducts] = useState<Page<Product> | null>(null);
+  const [shopProductsPage, setShopProductsPage] = useState(1);
+  const [shopProductSearch, setShopProductSearch] = useState('');
+  const [shopCategoryId, setShopCategoryId] = useState('');
+  const [shopDetailLoading, setShopDetailLoading] = useState(false);
+  const [shopDetailError, setShopDetailError] = useState('');
+  const [shopPage, setShopPage] = useState(1);
+  const [shopsRefresh, setShopsRefresh] = useState(0);
+  const [shopsError, setShopsError] = useState('');
+  const [shopsLoading, setShopsLoading] = useState(true);
+
+  useEffect(() => {
+    const controller = new AbortController();
+    setShopsLoading(true);
+    setShopsError('');
+    request<Page<Shop>>(`/catalog/shops?page=${shopPage}&pageSize=20`, { signal: controller.signal })
+      .then(setShops)
+      .catch((err: unknown) => {
+        if (!controller.signal.aborted) setShopsError(err instanceof Error ? err.message : 'Boutiques indisponibles.');
+      })
+      .finally(() => { if (!controller.signal.aborted) setShopsLoading(false); });
+    return () => controller.abort();
+  }, [shopPage, shopsRefresh]);
+
+  useEffect(() => {
+    if (view !== 'shop' || !selectedShopId) return;
+    const controller = new AbortController();
+    setShopDetailLoading(true);
+    setShopDetailError('');
+    Promise.all([
+      request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
+      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
+    ]).then(([shop, page]) => {
+      setShopDetail(shop);
+      setShopProducts(page);
+    }).catch((err: unknown) => {
+      if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
+    }).finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
+    return () => controller.abort();
+  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch]);
+
+  return {
+    shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
+    shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopDetailLoading, shopDetailError, shopPage, setShopPage,
+    shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
+  };
+}
