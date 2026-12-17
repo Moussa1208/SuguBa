@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
-import { lineTotal, variantLabel } from '../dist/utils/marketplace.js';
+import { lineTotal, money, variantLabel } from '../dist/utils/marketplace.js';
 
 function makeVariant(overrides = {}) {
   return {
@@ -72,4 +72,13 @@ test('variant labels combine size and color, or fall back to Standard', () => {
   assert.equal(variantLabel(makeVariant()), 'Standard');
   assert.equal(variantLabel(makeVariant({ size: 'L' })), 'L');
   assert.equal(variantLabel(makeVariant({ size: 'L', color: 'Noir' })), 'L · Noir');
+});
+
+test('formats numeric and string prices in French locale with FCFA', () => {
+  assert.equal(money(1500), '1\u202f500 FCFA');
+  assert.equal(money('2500.75'), '2\u202f500,75 FCFA');
+});
+
+test('limits displayed prices to two fractional digits', () => {
+  assert.equal(money(1234.567), '1\u202f234,57 FCFA');
 });
