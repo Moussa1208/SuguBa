@@ -7,6 +7,7 @@ import OrdersSection from './components/OrdersSection';
 import CartSection from './components/CartSection';
 import CatalogSection from './components/CatalogSection';
 import ShopsSection from './components/ShopsSection';
+import ProductDetailSection from './components/ProductDetailSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -574,59 +575,35 @@ export default function App() {
         onPageChange={setShopPage}
       />
 
-      {view === 'product' && selectedProduct && (() => {
-        const available = selectedProduct.variants.filter((variant) => variant.stockQty >= selectedProduct.minOrderQty);
-        const variant = available.find((entry) => entry.id === selectedVariants[selectedProduct.id]) ?? available[0];
-        return (
-          <main className="product-detail-page">
-            <div className="breadcrumb"><button type="button" onClick={() => setView('home')}>Accueil</button><span>›</span><button type="button" onClick={() => setView('catalog')}>Catalogue</button><span>›</span><strong>{selectedProduct.name}</strong></div>
-            <section className="product-shop-banner">
-              <img src={selectedProduct.images[0]?.url || marketImages.textile} alt="" />
-              <div><strong>{selectedProduct.shop.name} <span>●</span></strong><p>{selectedProduct.shop.neighborhood || 'Bamako'} · Livraison à confirmer · Boutique {selectedProduct.shop.isVerified ? 'vérifiée' : 'locale'}</p><small>{selectedProduct.shop.isVerified ? 'Vérifié' : 'En activité'}</small></div>
-              <button type="button" onClick={() => void followShop(selectedProduct.shopId)}>{followedShops.has(selectedProduct.shopId) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
-              <button type="button" className="outline" onClick={() => void contactShop(selectedProduct.shopId)}>Contacter</button>
-            </section>
-            <div className="product-detail-grid">
-              <section className="detail-gallery">
-                <div className="main-product-image">
-                  <img src={selectedProduct.images[0]?.url || marketImages.textile} alt={selectedProduct.name} />
-                  <span>Produit local</span><button type="button" onClick={() => void favorite(selectedProduct.id)}>♡</button>
-                </div>
-                <div className="thumbnail-row">
-                  {(selectedProduct.images.length ? selectedProduct.images : [{ url: marketImages.textile }, { url: marketImages.fashion }]).slice(0, 5).map((image, index) =>
-                    <img key={`${image.url}-${index}`} src={image.url} alt={`${selectedProduct.name} — photo ${index + 1}`} />
-                  )}
-                </div>
-              </section>
-              <section className="product-purchase">
-                <p className="product-seller">Vendu par <b>{selectedProduct.shop.name}</b> · Bamako</p>
-                <h2>{selectedProduct.name}</h2>
-                <div className="product-meta">{selectedProduct.ratingCount > 0 ? <><span>★ {selectedProduct.ratingAverage}</span><span>{selectedProduct.ratingCount} avis</span></> : <span>Pas encore d’avis</span>}<i>{variant ? 'En stock' : 'Indisponible'}</i></div>
-                <strong className="detail-price">{variant ? money(variant.price) : 'Indisponible'} <small>/ pièce</small></strong>
-                <p className="detail-description">{selectedProduct.description || 'Produit local sélectionné avec soin par nos marchands partenaires.'}</p>
-                {variant && <>
-                  <label className="field">Longueur
-                    <select value={variant.id} onChange={(event) => { setSelectedVariants({ ...selectedVariants, [selectedProduct.id]: event.target.value }); setDetailQuantity(selectedProduct.minOrderQty); }}>
-                      {available.map((entry) => <option key={entry.id} value={entry.id}>{variantLabel(entry)}</option>)}
-                    </select>
-                  </label>
-                  <p className="field-label">Quantité</p>
-                  <div className="detail-quantity">
-                    <button type="button" aria-label="Diminuer" onClick={() => setDetailQuantity(Math.max(selectedProduct.minOrderQty, detailQuantity - 1))}>−</button>
-                    <span>{detailQuantity}</span>
-                    <button type="button" aria-label="Augmenter" onClick={() => setDetailQuantity(Math.min(variant.stockQty, detailQuantity + 1))}>+</button>
-                  </div>
-                  <button className="detail-add" type="button" disabled={submitting} onClick={() => void addToCart(selectedProduct, variant, detailQuantity)}>🛒 &nbsp; Ajouter au panier · {money(lineTotal(variant, detailQuantity))}</button>
-                  <div className="detail-secondary-actions"><button type="button" onClick={() => { addToCart(selectedProduct, variant, detailQuantity); setView('cart'); }}>⚡ Commander maintenant</button><button type="button" onClick={() => void favorite(selectedProduct.id)}>♡ Ajouter aux favoris</button></div>
-                  <ul className="purchase-benefits"><li>Paiement à la livraison ou Orange Money</li><li>Retour sous 24h si non conforme</li><li>Transaction sécurisée</li></ul>
-                </>}
-              </section>
-            </div>
-            <section className="product-information"><h3>Description</h3><p>{selectedProduct.description || 'Produit authentique proposé par une boutique locale. Matière de qualité, sélectionnée avec soin et disponible immédiatement.'}</p><h4>Caractéristiques</h4><div className="spec-grid"><span>Matière<strong>{variant?.color || 'Coton'}</strong></span><span>Dimensions<strong>{variant?.size || 'Standard'}</strong></span><span>Origine<strong>Mali</strong></span><span>Stock<strong>{variant?.stockQty ?? 0} disponibles</strong></span></div></section>
-            {products && products.items.length > 1 && <section className="related-products"><h3>Autres produits de la boutique</h3><div className="product-grid">{products.items.filter((item) => item.id !== selectedProduct.id).slice(0, 4).map((product) => <button type="button" className="related-card" key={product.id} onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}><img src={product.images[0]?.url || marketImages.textile} alt="" /><strong>{product.name}</strong><small>{product.variants[0] ? money(product.variants[0].price) : 'Indisponible'}</small></button>)}</div></section>}
-          </main>
-        );
-      })()}
+      <ProductDetailSection
+        view={view}
+        product={selectedProduct}
+        products={products}
+        selectedVariants={selectedVariants}
+        followedShops={followedShops}
+        submitting={submitting}
+        detailQuantity={detailQuantity}
+        onViewHome={() => setView('home')}
+        onViewCatalog={() => setView('catalog')}
+        onFollowShop={(shopId) => void followShop(shopId)}
+        onContactShop={(shopId) => void contactShop(shopId)}
+        onFavorite={(productId) => void favorite(productId)}
+        onVariantChange={(productId, variantId) => {
+          setSelectedVariants({ ...selectedVariants, [productId]: variantId });
+          setDetailQuantity(selectedProduct?.minOrderQty ?? 1);
+        }}
+        onQuantityChange={setDetailQuantity}
+        onAddToCart={(product, variant, quantity) => void addToCart(product, variant, quantity)}
+        onBuyNow={(product, variant, quantity) => {
+          addToCart(product, variant, quantity);
+          setView('cart');
+        }}
+        onOpenRelatedProduct={(product) => {
+          setSelectedProduct(product);
+          setDetailQuantity(product.minOrderQty);
+          setView('product');
+        }}
+      />
 
       {view === 'shop' && (
         <main className="shop-detail-page">
