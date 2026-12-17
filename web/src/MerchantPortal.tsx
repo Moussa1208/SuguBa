@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import MerchantNotificationsSection from './components/MerchantNotificationsSection';
 import { API_BASE, api, useMerchantPortalData, type DossierSession, type MerchantDocument } from './hooks/useMerchantPortalData';
 
 const documentTypes = [
@@ -124,29 +125,16 @@ export default function MerchantPortal({ onBack }: { onBack: () => void }) {
             {session.isVerified && <p className="muted">Votre dossier est vérifié. La publication de votre boutique est une étape distincte.</p>}
             <button type="button" className="text-button" onClick={() => { setSession(null); setDocuments([]); }}>Se déconnecter du dossier</button>
           </div>
-          <section className="merchant-notifications merchant-notification-preferences">
-            <div>
-              <h4>Notifications WhatsApp et e-mail</h4>
-              <p className="muted">Les notifications dans votre espace marchand restent toujours disponibles.</p>
-            </div>
-            <label className="field consent-field">
-              <input type="checkbox" checked={session.externalNotificationsConsent} disabled={loading} onChange={event => void updateNotificationConsent(event.target.checked)} />
-              Autoriser l’envoi des alertes importantes par WhatsApp et/ou e-mail.
-            </label>
-            <p className="muted">Dernier consentement accordé : {session.externalNotificationsConsentAt ? new Date(session.externalNotificationsConsentAt).toLocaleString('fr-FR') : 'Aucun consentement enregistré'}.</p>
-          </section>
-          <section className="merchant-notifications">
-            <div className="section-head">
-              <h4>Notifications {unreadCount > 0 && <span className="notification-count">{unreadCount} non lue(s)</span>}</h4>
-              <button type="button" className="text-button" onClick={() => void loadNotifications(session)}>Actualiser</button>
-            </div>
-            {notifications.length === 0 ? <p className="muted">Aucune notification pour le moment.</p> : notifications.map(item => (
-              <article className={'merchant-notification ' + (item.readAt ? 'read' : 'unread')} key={item.id}>
-                <div><strong>{item.title}</strong><p>{item.message}</p><small>{new Date(item.createdAt).toLocaleString('fr-FR')}</small></div>
-                {!item.readAt && <button type="button" className="text-button" onClick={() => void markNotificationRead(item.id)}>Marquer comme lue</button>}
-              </article>
-            ))}
-          </section>
+          <MerchantNotificationsSection
+            externalNotificationsConsent={session.externalNotificationsConsent}
+            externalNotificationsConsentAt={session.externalNotificationsConsentAt}
+            loading={loading}
+            unreadCount={unreadCount}
+            notifications={notifications}
+            onConsentChange={(enabled) => void updateNotificationConsent(enabled)}
+            onRefresh={() => void loadNotifications(session)}
+            onMarkRead={(id) => void markNotificationRead(id)}
+          />
           <h4>Mes justificatifs</h4>
           <p className="muted">Formats acceptés : PDF, JPG et PNG. Taille maximale : 10 Mo. Une nouvelle transmission crée une nouvelle version qui sera examinée à son tour.</p>
           <div className="dossier-documents">
