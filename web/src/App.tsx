@@ -89,7 +89,6 @@ export default function App() {
     requireSession,
     login,
   } = useCustomerSession({
-    view,
     token,
     identifier,
     password,

@@ -6,7 +6,6 @@ import type { User, View } from '../types/marketplace';
 type LoginResult = { access_token: string; user: User };
 
 type UseCustomerSessionOptions = {
-  view: View;
   token: string;
   identifier: string;
   password: string;
@@ -75,7 +74,7 @@ export function useCustomerSession({
       const result = await request<LoginResult>(registering ? '/auth/register' : '/auth/login', {
         method: 'POST',
         body: JSON.stringify(registering ? { name: name.trim(), username: value, password } : {
-          ...(/^[+0-9()\\s-]+$/.test(value) ? { phone: value } : { username: value }),
+          ...(/^[+0-9()\s-]+$/.test(value) ? { phone: value } : { username: value }),
           password,
         }),
       });
