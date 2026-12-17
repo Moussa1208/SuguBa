@@ -38,7 +38,7 @@ export type Shop = {
   shop_categories?: Array<{ id: string; name: string; slug: string; parentId: string | null; _count: { products: number } }>;
 };
 export type Category = { id: string; name: string; slug: string; parentId: string | null; _count: { products: number } };
-type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
+export type Page<T> = { items: T[]; total: number; page: number; pageSize: number };
 export type CartLine = { product: Product; variant: Variant; quantity: number };
 export type User = { id: string; name: string; role: string };
 export type Order = {
@@ -51,7 +51,7 @@ export type Order = {
 export type View = 'home' | 'catalog' | 'shops' | 'cart' | 'orders' | 'product' | 'shop' | 'account' | 'favorites' | 'messages' | 'merchant-register' | 'merchant-space';
 export type Conversation = { id: string; shop: { name: string }; customer: { name: string } };
 export type Message = { id: string; senderId: string; body: string; createdAt: string; sender: { name: string } };
-type ApiPage<T> = { items: T[]; total: number; page: number; limit: number };
+export type ApiPage<T> = { items: T[]; total: number; page: number; limit: number };
 
 declare global {
   interface Window {

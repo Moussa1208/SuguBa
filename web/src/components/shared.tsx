@@ -1,5 +1,3 @@
-import type { ReactNode } from 'react';
-
 export function Brand({ compact = false }: { compact?: boolean }) {
   return (
     <span className={`store-brand ${compact ? 'compact' : ''}`}>
