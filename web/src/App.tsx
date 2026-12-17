@@ -14,7 +14,7 @@ import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
-import { Brand, Pagination } from './components/shared';
+import StoreHeader from './components/StoreHeader';
 import type {
   Variant, Product, Shop, Category, Page, CartLine, User, Order,
   View, Conversation, Message, ApiPage,
@@ -443,49 +443,23 @@ export default function App() {
 
   const total = cart.reduce((sum, line) => sum + lineTotal(line.variant, line.quantity), 0);
   const shopCount = new Set(cart.map((line) => line.product.shopId)).size;
-  const navigation: Array<{ key: View; label: string }> = [
-    { key: 'home', label: 'Accueil' },
-    { key: 'catalog', label: 'Catalogue' },
-    { key: 'shops', label: 'Boutiques' },
-    { key: 'cart', label: 'Panier' },
-    { key: 'orders', label: 'Mes commandes' },
-    { key: 'favorites', label: 'Favoris' },
-    { key: 'messages', label: 'Messages' },
-  ];
   const cartCount = cart.reduce((sum, line) => sum + line.quantity, 0);
 
   return (
     <div className="page-shell storefront-shell">
-      <header className="topbar">
-        <div className="store-header-main">
-          <button type="button" className="brand-button" onClick={() => setView('home')} aria-label="Retour à l’accueil">
-            <Brand />
-          </button>
-          <label className="header-search">
-            <span aria-hidden="true">⌕</span>
-            <input aria-label="Rechercher un produit" placeholder="Rechercher un produit, une boutique ou un livreur…" value={catalogSearch} onFocus={() => setView('catalog')} onChange={(event) => { setCatalogSearch(event.target.value); setProductPage(1); }} />
-          </label>
-          <div className="header-actions">
-            <button type="button" className="header-cart" onClick={() => setView('cart')}><span aria-hidden="true">🛒</span><b>Panier</b> ({cartCount})</button>
-            <button type="button" className="header-bell" onClick={() => setView('messages')} aria-label="Messages">●</button>
-            <button type="button" className="account-button" onClick={() => setView('account')}><span aria-hidden="true">👤</span><span><strong>{user?.name ?? 'Mon compte'}</strong><small>{token ? 'Client' : 'Connexion'}</small></span></button>
-          </div>
-        </div>
-        <div className="store-header-nav">
-          <nav aria-label="Navigation principale">
-          {navigation.map((item) => (
-            <button key={item.key} type="button" className={`nav-link ${view === item.key ? 'active' : ''}`}
-              onClick={() => { setView(item.key); setError(''); setNotice(''); }}>
-              {item.label}
-            </button>
-          ))}
-          </nav>
-          <div className="merchant-actions">
-            <button type="button" onClick={() => setView('merchant-register')}>Devenir marchand</button>
-            <button type="button" className="merchant-follow" onClick={() => setView('merchant-space')}>Suivi commande</button>
-          </div>
-        </div>
-      </header>
+      <StoreHeader
+        view={view}
+        user={user}
+        token={token}
+        cartCount={cartCount}
+        catalogSearch={catalogSearch}
+        onHome={() => setView('home')}
+        onSearchFocus={() => setView('catalog')}
+        onSearchChange={(value) => { setCatalogSearch(value); setProductPage(1); }}
+        onNavigate={(nextView) => { setView(nextView); setError(''); setNotice(''); }}
+        onOpenMerchantRegistration={() => setView('merchant-register')}
+        onOpenMerchantSpace={() => setView('merchant-space')}
+      />
 
       {notice && <p className="feedback success" role="status">{notice}</p>}
       {error && <p className="feedback error" role="alert">{error}</p>}
