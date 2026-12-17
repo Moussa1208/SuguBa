@@ -455,6 +455,7 @@ export default function App() {
         onBack={() => setView('account')}
         onSuccess={(message) => { setNotice(message); setView('account'); }}
       />}
+      {view === 'favorites' && (
       <FavoritesSection
         token={token}
         favorites={favorites}
@@ -467,7 +468,8 @@ export default function App() {
         }}
         onRemove={(productId) => void favorite(productId, true)}
         onPageChange={setFavoritesPage}
-      />
+      />      )}
+      {view === 'messages' && (
       <MessagesSection
         token={token}
         conversations={conversations}
@@ -484,7 +486,7 @@ export default function App() {
         onMessagePageChange={setMessagePage}
         onMessageBodyChange={setMessageBody}
         onSendMessage={(event) => void sendMessage(event)}
-      />
+      />      )}
     </div>
   );
 }
