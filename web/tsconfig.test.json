@@ -9,5 +9,5 @@
     "outDir": "./dist",
     "noEmitOnError": true
   },
-  "include": ["src/utils/marketplace.ts", "src/services/api/client.ts"]
+  "include": ["src/utils/marketplace.ts", "src/utils/checkout.ts", "src/services/api/client.ts"]
 }

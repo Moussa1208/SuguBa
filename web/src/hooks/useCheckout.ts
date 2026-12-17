@@ -1,6 +1,6 @@
 import { useState, type Dispatch, type SetStateAction } from 'react';
 import { ApiError, request } from '../services/api/client';
-import { lineTotal } from '../utils/marketplace';
+import { buildCheckoutOrders } from '../utils/checkout';
 import type { CartLine } from '../types/marketplace';
 
 type UseCheckoutOptions = {
@@ -32,31 +32,20 @@ export function useCheckout({
     setSubmitting(true);
     setError('');
     setNotice('');
-    const groups = new Map<string, CartLine[]>();
-    cart.forEach((line) => groups.set(line.product.shopId, [...(groups.get(line.product.shopId) ?? []), line]));
     let completed = 0;
     try {
-      for (const [shopId, lines] of groups) {
+      for (const { shopId, shopName, payload } of buildCheckoutOrders(cart, deliveryNotes)) {
         try {
           await request('/orders', {
             method: 'POST',
             headers: { Authorization: `Bearer ${token}` },
-            body: JSON.stringify({
-              shopId,
-              paymentMethod: 'CASH_ON_DELIVERY',
-              ...(deliveryNotes.trim() ? { notes: deliveryNotes.trim() } : {}),
-              items: lines.map((line) => ({
-                variantId: line.variant.id,
-                quantity: line.quantity,
-                expectedTotalPrice: lineTotal(line.variant, line.quantity),
-              })),
-            }),
+            body: JSON.stringify(payload),
           });
         } catch (err) {
           if (!(err instanceof ApiError) || err.status >= 500) {
             setUncertain(true);
-            setUncertainShop(lines[0].product.shop.name);
-            throw new Error(`Le résultat pour ${lines[0].product.shop.name} est incertain. Consultez vos commandes avant de réessayer pour éviter un doublon.`);
+            setUncertainShop(shopName);
+            throw new Error(`Le résultat pour ${shopName} est incertain. Consultez vos commandes avant de réessayer pour éviter un doublon.`);
           }
           throw err;
         }
