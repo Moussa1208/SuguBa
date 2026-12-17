@@ -5,6 +5,7 @@ import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
 import CartSection from './components/CartSection';
+import CatalogSection from './components/CatalogSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -537,65 +538,30 @@ export default function App() {
         </main>
       )}
 
-      {view === 'catalog' && (
-        <main className="catalog-page">
-          <section className="catalog-heading">
-            <span>TOUTES LES CATÉGORIES</span>
-            <h1>Catalogue SuguBa — Tout Bamako à portée de main</h1>
-            <p>Plus de {products?.total ?? 0} produits · Made in Mali · livraison rapide, paiement à la demande.</p>
-          </section>
-          <div className="catalog-category-pills">
-            <button type="button" className={!catalogCategoryId ? 'active' : ''} onClick={() => { setCatalogCategoryId(''); setProductPage(1); }}>Tous les produits <span>{products?.total ?? 0}</span></button>
-            {shopCategories.map((category) => <button type="button" className={catalogCategoryId === category.id ? 'active' : ''} key={category.id} onClick={() => { setCatalogCategoryId(category.id); setProductPage(1); }}>{category.name} <span>{category._count.products}</span></button>)}
-          </div>
-          <div className="catalog-layout">
-            <aside className="catalog-filters">
-              <div className="filter-heading"><h3>Affiner la recherche</h3><button type="button" onClick={() => { setCatalogCategoryId(''); setCatalogMinPrice(0); setCatalogMaxPrice(''); setCatalogInStock(false); setCatalogSearch(''); }}>Réinitialiser</button></div>
-              <h4>Catégories</h4>
-              <label><input type="radio" name="catalog-category" checked={!catalogCategoryId} onChange={() => { setCatalogCategoryId(''); setProductPage(1); }} /><span>Toutes</span><small>{products?.total ?? 0}</small></label>
-              {shopCategories.map((category) => <label key={category.id}><input type="radio" name="catalog-category" checked={catalogCategoryId === category.id} onChange={() => { setCatalogCategoryId(category.id); setProductPage(1); }} /><span>{category.name}</span><small>{category._count.products}</small></label>)}
-              <hr />
-              <h4>Prix (FCFA)</h4>
-              <label className="price-input-label">Minimum<input type="number" min="0" max={catalogMaxPrice || undefined} step="1" inputMode="numeric" value={catalogMinPrice || ''} placeholder="Aucun minimum" onChange={(event) => { const value = event.target.value === '' ? 0 : Number(event.target.value); setCatalogMinPrice(Math.max(0, value)); setProductPage(1); }} /></label>
-              <label className="price-input-label">Maximum<input type="number" min={catalogMinPrice} max="100000000" step="1" inputMode="numeric" value={catalogMaxPrice} placeholder="Sans limite" onChange={(event) => { const value = event.target.value === '' ? '' : Math.min(100000000, Math.max(catalogMinPrice, Number(event.target.value))); setCatalogMaxPrice(value); setProductPage(1); }} /></label>
-              <hr />
-              <h4>Disponibilité</h4>
-              <label><input type="checkbox" checked={catalogInStock} onChange={(event) => { setCatalogInStock(event.target.checked); setProductPage(1); }} /><span>En stock uniquement</span></label>
-              <div className="catalog-benefits"><strong>Achetez local, recevez vite</strong><p>Paiement à la livraison, boutiques vérifiées et sélection d’artisans maliens.</p></div>
-            </aside>
-            <section className="catalog-results">
-              <div className="catalog-result-head"><div><strong>{products?.total ?? 0} produits</strong><span> trouvés à Bamako</span></div><div className="catalog-tools"><label>Trier par : <select value={catalogSort} onChange={(event) => { setCatalogSort(event.target.value as typeof catalogSort); setProductPage(1); }}><option value="recommended">Recommandés</option><option value="newest">Plus récents</option><option value="name">Nom</option><option value="price_asc">Prix croissant</option><option value="price_desc">Prix décroissant</option></select></label><span className="view-toggle">▦</span><span className="view-toggle active">☷</span></div></div>
-              {catalogCategoryId && <p className="selection-banner">Catégorie sélectionnée · {shopCategories.find((category) => category.id === catalogCategoryId)?.name} <button type="button" onClick={() => setCatalogCategoryId('')}>×</button></p>}
-          {catalogLoading && <p>Chargement du catalogue…</p>}
-          {catalogError && <p className="error" role="alert">{catalogError}</p>}
-          {!catalogLoading && !catalogError && products && (
-            <>
-              {products.items.length === 0 && <p className="empty-state">Aucun produit ne correspond à ces critères.</p>}
-              <div className="catalog-product-grid">
-                {products.items.map((product) => {
-                  const available = product.variants.filter((variant) => variant.stockQty >= product.minOrderQty);
-                  const selected = available.find((variant) => variant.id === selectedVariants[product.id]) ?? available[0];
-                  return (
-                    <article key={product.id} className="catalog-product-card">
-                      <button type="button" className="catalog-product-image" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>
-                        <img src={product.images[0]?.url || marketImages.textile} alt={product.name} loading="lazy" decoding="async" />
-                        <span className="catalog-product-category">{product.category?.name ?? product.shopCategory?.name ?? 'Catalogue'}</span>
-                      </button>
-                      <h4><button type="button" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>{product.name}</button></h4>
-                      <button type="button" className="catalog-shop-link" onClick={() => openShop(product.shopId)}>{product.shop.name} {product.shop.isVerified ? '●' : ''}</button>
-                      <p className="catalog-stock">{selected ? `${selected.stockQty} en stock` : 'Actuellement indisponible'}{product.ratingCount > 0 && <span> · ★ {product.ratingAverage} ({product.ratingCount})</span>}</p>
-                      <div className="catalog-card-bottom"><strong>{selected ? money(selected.price) : 'Indisponible'}</strong><button type="button" disabled={!selected || submitting} onClick={() => selected && void addToCart(product, selected)}>Ajouter au panier</button></div>
-                    </article>
-                  );
-                })}
-              </div>
-              <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={setProductPage} />
-            </>
-          )}
-            </section>
-          </div>
-        </main>
-      )}
+      <CatalogSection
+        view={view}
+        products={products}
+        categories={shopCategories}
+        loading={catalogLoading}
+        error={catalogError}
+        categoryId={catalogCategoryId}
+        minPrice={catalogMinPrice}
+        maxPrice={catalogMaxPrice}
+        inStockOnly={catalogInStock}
+        sort={catalogSort}
+        selectedVariants={selectedVariants}
+        submitting={submitting}
+        onCategoryChange={(id) => { setCatalogCategoryId(id); setProductPage(1); }}
+        onResetFilters={() => { setCatalogCategoryId(''); setCatalogMinPrice(0); setCatalogMaxPrice(''); setCatalogInStock(false); setCatalogSearch(''); }}
+        onMinPriceChange={(value) => { setCatalogMinPrice(value); setProductPage(1); }}
+        onMaxPriceChange={(value) => { setCatalogMaxPrice(value); setProductPage(1); }}
+        onInStockChange={(value) => { setCatalogInStock(value); setProductPage(1); }}
+        onSortChange={(value) => { setCatalogSort(value); setProductPage(1); }}
+        onPageChange={setProductPage}
+        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
+        onOpenShop={openShop}
+        onAddToCart={(product, variant) => void addToCart(product, variant)}
+      />
 
       {view === 'shops' && (
         <main className="section-block">
