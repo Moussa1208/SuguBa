@@ -338,6 +338,16 @@ export class DeliveryService {
       if (collection.adjustments.some((item) => item.currency !== collection.currency || item.currency !== 'XOF')) {
         findings.push('Une régularisation utilise une devise incohérente avec la collecte.');
       }
+      const invalidAdjustmentAmount = collection.adjustments.some((item) => {
+        const amount = Number(item.amount);
+        return !Number.isSafeInteger(amount) || amount <= 0;
+      });
+      if (invalidAdjustmentAmount || !Number.isSafeInteger(adjustmentTotal)) {
+        findings.push('Une régularisation contient un montant nul, négatif ou non entier.');
+      }
+      if (adjustmentTotal > adjusted) {
+        findings.push('Le cumul des régularisations dépasse le montant collecté.');
+      }
 
       const groups = new Map<string, typeof collection.ledgerEntries>();
       for (const entry of collection.ledgerEntries) {
