@@ -1,4 +1,5 @@
 import { FormEvent, useState } from 'react';
+import MerchantDocumentUpload from './components/MerchantDocumentUpload';
 
 const API_BASE =
   (import.meta as ImportMeta & { env?: Record<string, string> }).env
@@ -22,6 +23,21 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
   const [uploaded, setUploaded] = useState<string[]>([]);
   const update = (key: keyof typeof values, value: string) =>
     setValues((current) => ({ ...current, [key]: value }));
+
+  const uploadDocument = async (type: string) => {
+    const file = documents[type];
+    if (!file || !onboarding) return;
+    setLoading(true); setError('');
+    try {
+      const form = new FormData(); form.append('file', file); form.append('type', type);
+      const response = await fetch(`${API_BASE}/shops/${onboarding.shopId}/documents`, { method: 'POST', headers: { Authorization: `Bearer ${onboarding.token}` }, body: form });
+      const result = await response.json();
+      if (!response.ok) throw new Error(result.message || 'Échec du dépôt du document.');
+      setUploaded(current => [...current, type]);
+    } catch (err) { setError(err instanceof Error ? err.message : 'Une erreur est survenue.'); }
+    finally { setLoading(false); }
+  };
+
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -88,34 +104,15 @@ export default function MerchantRegistration({ onBack, onSuccess }: Props) {
         </div>
         <p className="muted">Votre compte sera activé après validation administrative.</p>
       </form>}
-      {onboarding && <section className="merchant-registration-form">
-        <h4>4. Pièces justificatives</h4>
-        <p className="muted">Formats acceptés : PDF, JPG ou PNG. Taille maximale : 10 Mo par fichier. Vous pouvez transmettre les pièces disponibles maintenant ; les autres pourront être ajoutées plus tard depuis ce parcours.</p>
-        {([
-          ['BUSINESS_REGISTRATION', 'Registre de commerce / justificatif d’activité'],
-          ['TAX_CERTIFICATE', 'Document fiscal (si disponible)'],
-          ['OWNER_IDENTITY', 'Pièce d’identité du responsable'],
-          ['PROOF_OF_ADDRESS', 'Justificatif d’adresse'],
-        ] as const).map(([type, label]) => <label className="field" key={type}>{label}
-          <input type="file" accept="application/pdf,image/jpeg,image/png" onChange={event => setDocuments(current => ({ ...current, [type]: event.target.files?.[0] ?? null }))} />
-          {documents[type] && <small>{documents[type]?.name}</small>}
-          <button type="button" disabled={!documents[type] || loading || uploaded.includes(type)} onClick={async () => {
-            const file = documents[type]; if (!file || !onboarding) return;
-            setLoading(true); setError('');
-            try {
-              const form = new FormData(); form.append('file', file); form.append('type', type);
-              const response = await fetch(`${API_BASE}/shops/${onboarding.shopId}/documents`, { method: 'POST', headers: { Authorization: `Bearer ${onboarding.token}` }, body: form });
-              const result = await response.json();
-              if (!response.ok) throw new Error(result.message || 'Échec du dépôt du document.');
-              setUploaded(current => [...current, type]);
-            } catch (err) { setError(err instanceof Error ? err.message : 'Une erreur est survenue.'); }
-            finally { setLoading(false); }
-          }}>{uploaded.includes(type) ? 'Document transmis' : 'Transmettre ce document'}</button>
-        </label>)}
-        {error && <p className="feedback error" role="alert">{error}</p>}
-        <p className="muted">Les documents transmis seront examinés par l’équipe SuguBa. Le compte reste en attente pendant cette vérification.</p>
-        <div className="cta-row"><button type="button" onClick={() => onSuccess('Votre demande est enregistrée. Les justificatifs transmis seront examinés par SuguBa.')}>Terminer</button></div>
-      </section>}
+      {onboarding && <MerchantDocumentUpload
+        documents={documents}
+        uploaded={uploaded}
+        loading={loading}
+        error={error}
+        onDocumentChange={(type, file) => setDocuments(current => ({ ...current, [type]: file }))}
+        onUpload={(type) => void uploadDocument(type)}
+        onFinish={() => onSuccess('Votre demande est enregistrée. Les justificatifs transmis seront examinés par SuguBa.')}
+      />}
     </main>
   );
 }
