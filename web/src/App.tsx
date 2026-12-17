@@ -3,6 +3,7 @@ import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
+import OrdersSection from './components/OrdersSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -759,26 +760,17 @@ export default function App() {
         </main>
       )}
 
-      {view === 'orders' && (
-        <main className="section-block">
-          <div className="section-head"><div><p className="eyebrow">Suivi</p><h3>Mes commandes</h3></div></div>
-          {!token ? <p>Connectez-vous dans votre compte pour consulter vos commandes.</p> : (
-            <>
-              <button type="button" onClick={() => void loadOrders()} disabled={ordersLoading}>Actualiser</button>
-              {ordersLoading && <p>Chargement des commandes…</p>}
-              {ordersError && <p className="error" role="alert">{ordersError}</p>}
-              {!ordersLoading && !ordersError && orders.length === 0 && <p>Aucune commande sur cette page.</p>}
-              {!ordersLoading && !ordersError && orders.map((order) => (
-                <article className="order-line" key={order.id}>
-                  <div><strong>{order.shop?.name ?? 'Boutique'}</strong><p className="muted">Commande {order.id}</p></div>
-                  <span>{orderStatus[order.status] ?? order.status}</span><strong>{money(order.totalAmount)}</strong>
-                </article>
-              ))}
-              {!ordersLoading && !ordersError && <Pagination page={ordersPage} total={ordersTotal} pageSize={20} onChange={setOrdersPage} />}
-            </>
-          )}
-        </main>
-      )}
+      <OrdersSection
+        view={view}
+        token={token}
+        orders={orders}
+        loading={ordersLoading}
+        error={ordersError}
+        page={ordersPage}
+        total={ordersTotal}
+        onRefresh={() => void loadOrders()}
+        onPageChange={setOrdersPage}
+      />
       {view === 'account' && <AccountSection
         token={token}
         user={user}
