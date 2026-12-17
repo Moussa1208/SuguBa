@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
+import { FormEvent, useCallback, useRef, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -21,6 +21,7 @@ import { useShopData } from './hooks/useShopData';
 import { useFavoritesData } from './hooks/useFavoritesData';
 import { useMessagesData } from './hooks/useMessagesData';
 import { useShopFollowData } from './hooks/useShopFollowData';
+import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import type {
   Variant, Product, Shop, Category, CartLine, User, Order,
   View, Conversation, ApiPage,
@@ -92,35 +93,9 @@ export default function App() {
     setNotice(`Connecté : ${result.user.name}.`);
   }, []);
 
-  useEffect(() => {
-    if (view !== 'account' || token || !googleClientId) return;
-    let active = true;
-    const render = () => {
-      const element = document.getElementById('google-signin');
-      if (!active || !element || !window.google) return;
-      window.google.accounts.id.initialize({
-        client_id: googleClientId,
-        callback: (result) => {
-          setError('');
-          request<{ access_token: string; user: User }>('/auth/google', {
-            method: 'POST', body: JSON.stringify({ idToken: result.credential }),
-          }).then(finishLogin).catch((err: unknown) => setError(err instanceof Error ? err.message : 'Connexion Google impossible.'));
-        },
-      });
-      element.replaceChildren();
-      window.google.accounts.id.renderButton(element, { theme: 'outline', size: 'large' });
-    };
-    if (window.google) render();
-    else {
-      const script = document.createElement('script');
-      script.src = 'https://accounts.google.com/gsi/client';
-      script.async = true;
-      script.onload = render;
-      script.onerror = () => { if (active) setError('Impossible de charger la connexion Google.'); };
-      document.head.appendChild(script);
-    }
-    return () => { active = false; };
-  }, [view, token, googleClientId, finishLogin]);
+  useGoogleSignIn(view, token, googleClientId, finishLogin, setError);
+
+
 
 
   const openShop = (id: string) => {
