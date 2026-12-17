@@ -1,29 +1,5 @@
-import { FormEvent, useCallback, useEffect, useState } from 'react';
-
-const API_BASE =
-  (import.meta as ImportMeta & { env?: Record<string, string> }).env
-    ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
-
-type MerchantDocument = {
-  id: string;
-  type: string;
-  status: 'PENDING' | 'APPROVED' | 'REJECTED';
-  originalName: string;
-  createdAt: string;
-  reviewedAt: string | null;
-  reviewNote: string | null;
-};
-type MerchantNotification = { id: string; type: string; title: string; message: string; link: string | null; readAt: string | null; createdAt: string; };
-type DossierSession = {
-  access_token: string;
-  shopId: string;
-  shopName: string;
-  accountStatus: string;
-  isVerified: boolean;
-  isPublished: boolean;
-  externalNotificationsConsent: boolean;
-  externalNotificationsConsentAt: string | null;
-};
+import { FormEvent, useState } from 'react';
+import { API_BASE, api, useMerchantPortalData, type DossierSession, type MerchantDocument } from './hooks/useMerchantPortalData';
 
 const documentTypes = [
   { value: 'BUSINESS_REGISTRATION', label: 'Registre de commerce / justificatif d’activité', required: true },
@@ -39,48 +15,16 @@ const statusLabels: Record<string, string> = {
   REJECTED: 'À remplacer',
 };
 
-async function api<T>(path: string, token: string, options: RequestInit = {}): Promise<T> {
-  const response = await fetch(`${API_BASE}${path}`, {
-    ...options,
-    headers: { Authorization: `Bearer ${token}`, ...options.headers },
-  });
-  const data = await response.json();
-  if (!response.ok) {
-    const message = Array.isArray(data.message) ? data.message.join(', ') : data.message;
-    throw new Error(message || 'Une erreur est survenue.');
-  }
-  return data as T;
-}
-
 export default function MerchantPortal({ onBack }: { onBack: () => void }) {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
   const [session, setSession] = useState<DossierSession | null>(null);
-  const [documents, setDocuments] = useState<MerchantDocument[]>([]);
-  const [notifications, setNotifications] = useState<MerchantNotification[]>([]);
-  const [unreadCount, setUnreadCount] = useState(0);
+  const [error, setError] = useState('');
+  const { documents, setDocuments, notifications, setNotifications, unreadCount, setUnreadCount, loadDocuments, loadNotifications } =
+    useMerchantPortalData(session, setError);
   const [files, setFiles] = useState<Record<string, File | null>>({});
   const [loading, setLoading] = useState(false);
-  const [error, setError] = useState('');
   const [notice, setNotice] = useState('');
-
-  const loadDocuments = useCallback(async (current: DossierSession) => {
-    const result = await api<MerchantDocument[]>(`/shops/${current.shopId}/documents`, current.access_token);
-    setDocuments(result);
-  }, []);
-
-  const loadNotifications = useCallback(async (current: DossierSession) => {
-    const result = await api<{ items: MerchantNotification[]; unreadCount: number }>('/notifications', current.access_token);
-    setNotifications(result.items);
-    setUnreadCount(result.unreadCount);
-  }, []);
-
-  useEffect(() => {
-    if (!session) return;
-    void Promise.all([loadDocuments(session), loadNotifications(session)]).catch((err: unknown) => {
-      setError(err instanceof Error ? err.message : 'Impossible de charger le dossier.');
-    });
-  }, [session, loadDocuments, loadNotifications]);
 
   const login = async (event: FormEvent) => {
     event.preventDefault();
