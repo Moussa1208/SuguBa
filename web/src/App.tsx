@@ -4,6 +4,7 @@ import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
 import MessagesSection from './components/MessagesSection';
 import OrdersSection from './components/OrdersSection';
+import CartSection from './components/CartSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -716,49 +717,26 @@ export default function App() {
         </main>
       )}
 
-      {view === 'cart' && (
-        <main className="section-block">
-          <div className="section-head"><div><p className="eyebrow">Votre sélection</p><h3>Panier</h3></div></div>
-          {cart.length === 0 ? <p>Votre panier est vide.</p> : (
-            <>
-              <div className="cart-list">
-                {cart.map((line) => (
-                  <div className="cart-line" key={line.variant.id}>
-                    <div><strong>{line.product.name}</strong><p className="muted">{line.product.shop.name} · {variantLabel(line.variant)} · Prix de base : {money(line.variant.price)} / unité</p></div>
-                    <div className="quantity" aria-label={`Quantité de ${line.product.name}`}>
-                      <button type="button" aria-label={`Diminuer ${line.product.name}`} disabled={submitting || line.quantity <= line.product.minOrderQty}
-                        onClick={() => setCart(cart.map((item) => item.variant.id === line.variant.id ? { ...item, quantity: item.quantity - 1 } : item))}>−</button>
-                      <span>{line.quantity}</span>
-                      <button type="button" aria-label={`Augmenter ${line.product.name}`} disabled={submitting || line.quantity >= line.variant.stockQty}
-                        onClick={() => setCart(cart.map((item) => item.variant.id === line.variant.id ? { ...item, quantity: item.quantity + 1 } : item))}>+</button>
-                    </div>
-                    <strong>{money(lineTotal(line.variant, line.quantity))}</strong>
-                    <button type="button" className="text-button" disabled={submitting} onClick={() => setCart(cart.filter((item) => item.variant.id !== line.variant.id))}>Retirer</button>
-                  </div>
-                ))}
-              </div>
-              <p className="cart-total">Total indicatif : <strong>{money(total)}</strong></p>
-              <p className="muted">Les prix et stocks seront vérifiés lors de la commande. En cas de changement, retirez les articles concernés et ajoutez-les à nouveau après actualisation du catalogue. Paiement à la livraison.</p>
-              <label className="field">Adresse ou instructions de livraison (facultatif)
-                <textarea maxLength={1000} value={deliveryNotes} disabled={submitting} onChange={(event) => setDeliveryNotes(event.target.value)} />
-              </label>
-              {shopCount > 1 && <p className="muted">Une commande distincte sera créée pour chaque boutique.</p>}
-              {token && <button className="primary-button" type="button" disabled={submitting || uncertain} onClick={() => void checkout()}>
-                {submitting ? 'Validation en cours…' : 'Valider la commande'}
-              </button>}
-            </>
-          )}
-          {uncertain && (
-            <div className="feedback error">
-              <p>La commande pour {uncertainShop} a peut-être été enregistrée. Vérifiez « Mes commandes » et retirez ses articles du panier si elle apparaît avant de reprendre.</p>
-              <button type="button" onClick={() => setView('orders')}>Voir mes commandes</button>
-              <button type="button" onClick={() => setUncertain(false)}>J’ai vérifié, reprendre</button>
-            </div>
-          )}
-          {cart.length > 0 && !token && <p className="muted">Connectez-vous pour commander.</p>}
-          {!token && <button type="button" onClick={() => setView('account')}>Se connecter</button>}
-        </main>
-      )}
+      <CartSection
+        view={view}
+        cart={cart}
+        total={total}
+        shopCount={shopCount}
+        submitting={submitting}
+        token={token}
+        deliveryNotes={deliveryNotes}
+        uncertain={uncertain}
+        uncertainShop={uncertainShop}
+        onQuantityChange={(variantId, delta) => setCart((current) => current.map((item) =>
+          item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
+        ))}
+        onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
+        onDeliveryNotesChange={setDeliveryNotes}
+        onCheckout={() => void checkout()}
+        onViewOrders={() => setView('orders')}
+        onResume={() => setUncertain(false)}
+        onLogin={() => setView('account')}
+      />
 
       <OrdersSection
         view={view}
