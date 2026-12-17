@@ -351,6 +351,12 @@ export class DeliveryService {
       if (adjustmentTotal > adjusted) {
         findings.push('Le cumul des régularisations dépasse le montant collecté.');
       }
+      if (
+        declarationStatuses.includes(collection.status) &&
+        (!Number.isSafeInteger(declared) || declared <= 0)
+      ) {
+        findings.push('La déclaration initiale doit rester positive après déduction des régularisations.');
+      }
 
       const groups = new Map<string, typeof collection.ledgerEntries>();
       for (const entry of collection.ledgerEntries) {

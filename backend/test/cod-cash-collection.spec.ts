@@ -1062,6 +1062,16 @@ describe('COD cash collection reconciliation workflow metadata', () => {
     );
   });
 
+  it('flags adjustments that erase the original driver declaration', async () => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(5000), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'La déclaration initiale doit rester positive après déduction des régularisations.',
+    );
+  });
+
   it('flags adjustment totals that exceed the collected amount', async () => {
     const collection = makeRemittedCollection({
       adjustments: [{ amount: amount(6000), currency: 'XOF', createdAt: now }],
