@@ -62,16 +62,16 @@ export default function App() {
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const [uncertainShop, setUncertainShop] = useState('');
-  const [favorites, setFavorites] = useState<ApiPage<Product> | null>(null);
-  const [favoritesPage, setFavoritesPage] = useState(1);
-  const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
-    useFavoritesData(token, view, refresh, setSectionError);
   const [conversations, setConversations] = useState<ApiPage<Conversation> | null>(null);
   const [conversationPage, setConversationPage] = useState(1);
   const [conversationId, setConversationId] = useState('');
   const [messages, setMessages] = useState<ApiPage<Message> | null>(null);
   const [messagePage, setMessagePage] = useState(1);
   const [messageBody, setMessageBody] = useState('');
+  const [sectionError, setSectionError] = useState('');
+  const [refresh, setRefresh] = useState(0);
+  const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
+    useFavoritesData(token, view, refresh, setSectionError);
   const [sectionError, setSectionError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
