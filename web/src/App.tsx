@@ -1,4 +1,4 @@
-import { FormEvent, useCallback, useRef, useState } from 'react';
+import { FormEvent, useCallback, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
@@ -11,7 +11,7 @@ import ProductDetailSection from './components/ProductDetailSection';
 import HomeSection from './components/HomeSection';
 import ShopDetailSection from './components/ShopDetailSection';
 import MerchantPortal from './MerchantPortal';
-import { ApiError, request } from './services/api/client';
+import { request } from './services/api/client';
 import { money, variantLabel } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
@@ -24,6 +24,7 @@ import { useShopFollowData } from './hooks/useShopFollowData';
 import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import { useCartData } from './hooks/useCartData';
+import { useCustomerSession } from './hooks/useCustomerSession';
 import type {
   Variant, Product, Shop, Category, User, Order,
   View, Conversation, ApiPage,
@@ -55,7 +56,6 @@ export default function App() {
   const [detailQuantity, setDetailQuantity] = useState(1);
   const [deliveryNotes, setDeliveryNotes] = useState('');
   const [token, setToken] = useState('');
-  const sessionToken = useRef('');
   const [user, setUser] = useState<User | null>(null);
   const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
     useOrdersData(view, token, user);
@@ -76,21 +76,35 @@ export default function App() {
   } = useMessagesData(token, view, refresh, setSectionError);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
 
-  const finishLogin = useCallback((result: { access_token: string; user: User }) => {
-    if (result.user.role !== 'CLIENT' && result.user.role !== 'MERCHANT') {
-      throw new Error('Utilisez un compte client ou marchand.');
-    }
+  const clearRelatedSessionData = useCallback(() => {
     setFavorites(null);
     setConversations(null);
     setMessages(null);
     setConversationId('');
-    sessionToken.current = result.access_token;
-    setToken(result.access_token);
-    setUser(result.user);
-    setOrdersPage(1);
-    setPassword('');
-    setNotice(`Connecté : ${result.user.name}.`);
   }, []);
+
+  const {
+    sessionToken,
+    finishLogin,
+    requireSession,
+    login,
+  } = useCustomerSession({
+    view,
+    token,
+    identifier,
+    password,
+    registering,
+    name,
+    setToken,
+    setUser,
+    setLoginLoading,
+    setPassword,
+    setOrdersPage,
+    setNotice,
+    setError,
+    setView,
+    clearRelatedData: clearRelatedSessionData,
+  });
 
   useGoogleSignIn(view, token, googleClientId, finishLogin, setError);
 
@@ -103,26 +117,6 @@ export default function App() {
     setView('shop');
   };
 
-  const requireSession = async () => {
-    if (!token) {
-      setError('Connectez-vous ou créez un compte pour continuer.');
-      setView('account');
-      return false;
-    }
-    try {
-      await request('/auth/me', { headers: { Authorization: `Bearer ${token}` } });
-      return sessionToken.current === token;
-    } catch (err) {
-      if (sessionToken.current !== token) return false;
-      if (err instanceof ApiError && err.status === 401) {
-        sessionToken.current = '';
-        setToken(''); setUser(null); setFavorites(null); setConversations(null); setMessages(null); setConversationId(''); setView('account');
-      }
-      setError(err instanceof Error ? err.message : 'Impossible de vérifier la session.');
-      return false;
-    }
-  };
-
   const { checkout, submitting, uncertain, uncertainShop, setUncertain } = useCheckout({
     token,
     cart,
@@ -132,27 +126,6 @@ export default function App() {
     setError,
     setNotice,
   });
-
-  const login = async (event: FormEvent) => {
-    event.preventDefault();
-    setLoginLoading(true);
-    setError('');
-    try {
-      const value = identifier.trim();
-      const result = await request<{ access_token: string; user: User }>(registering ? '/auth/register' : '/auth/login', {
-        method: 'POST',
-        body: JSON.stringify(registering ? { name: name.trim(), username: value, password } : {
-          ...(/^[+0-9()\s-]+$/.test(value) ? { phone: value } : { username: value }),
-          password,
-        }),
-      });
-      finishLogin(result);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Connexion impossible.');
-    } finally {
-      setLoginLoading(false);
-    }
-  };
 
   const favorite = async (productId: string, remove = false) => {
     if (!await requireSession()) return;
@@ -386,10 +359,7 @@ export default function App() {
           setUser(null);
           setCart([]);
           setOrders([]);
-          setFavorites(null);
-          setConversations(null);
-          setMessages(null);
-          setConversationId('');
+          clearRelatedSessionData();
           setUncertain(false);
           setNotice('Déconnecté.');
         }}
