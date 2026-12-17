@@ -1,4 +1,4 @@
-import { lineTotal } from './marketplace';
+import { lineTotal } from './marketplace.js';
 import type { CartLine } from '../types/marketplace';
 
 export type CheckoutOrderPayload = {
