@@ -831,3 +831,110 @@ describe('COD cash collection reconciliation integrity', () => {
     );
   });
 });
+
+
+describe('COD cash collection reconciliation workflow metadata', () => {
+  const admin = { id: 'admin-1', phone: null, role: Role.ADMIN };
+  const now = new Date('2026-12-01T10:00:00.000Z');
+  const amount = (value: number) => new Prisma.Decimal(value);
+
+  const makeRemittedCollection = (overrides: Record<string, unknown> = {}) => {
+    const verifyJournal = [
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'DRIVER_CASH_HELD', direction: 'DEBIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'MERCHANT_PENDING', direction: 'CREDIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'PLATFORM_PENDING', direction: 'CREDIT', amount: amount(1000), currency: 'XOF' },
+    ];
+    const remitJournal = [
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'CASH_BANK', direction: 'DEBIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'DRIVER_CASH_HELD', direction: 'CREDIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_PENDING', direction: 'DEBIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_AVAILABLE', direction: 'CREDIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_PENDING', direction: 'DEBIT', amount: amount(1000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_EARNED', direction: 'CREDIT', amount: amount(1000), currency: 'XOF' },
+    ];
+    return {
+      id: 'collection-1',
+      orderId: 'order-1',
+      status: 'REMITTED',
+      createdAt: now,
+      currency: 'XOF',
+      expectedAmount: amount(5000),
+      collectedAmount: amount(5000),
+      remittedAmount: amount(5000),
+      declaredAt: now,
+      verifiedAt: now,
+      verifiedById: admin.id,
+      remittedAt: now,
+      receivedById: admin.id,
+      disputedAt: null,
+      disputedById: null,
+      adjustments: [],
+      order: {
+        status: 'DELIVERED',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        totalAmount: amount(5000),
+        paidAt: now,
+        shop: { name: 'Boutique test' },
+        commission: {
+          netMerchantAmount: amount(4000),
+          netPlatformAmount: amount(1000),
+        },
+      },
+      driver: { id: 'driver-1', name: 'Livreur test' },
+      ledgerEntries: [...verifyJournal, ...remitJournal],
+      ...overrides,
+    };
+  };
+
+  const reconcile = async (collection: Record<string, any>) => {
+    const prisma = {
+      cashCollection: {
+        findMany: jest.fn().mockResolvedValue([collection]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      $transaction: jest.fn().mockResolvedValue([[collection], 1]),
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+    return service.reconcileCashCollections(admin, {});
+  };
+
+  it('accepts a fully remitted COD collection with complete workflow metadata and exact journals', async () => {
+    const result = await reconcile(makeRemittedCollection());
+    expect(result.items[0].isConsistent).toBe(true);
+    expect(result.items[0].findings).toEqual([]);
+  });
+
+  it('flags missing declaration, verification and remittance actors or timestamps', async () => {
+    const collection = makeRemittedCollection({
+      declaredAt: null,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain('Date de déclaration de la collecte absente.');
+    expect(result.items[0].findings).toContain('Traçabilité de vérification incomplète : date ou administrateur absent.');
+    expect(result.items[0].findings).toContain('Traçabilité de remise incomplète : date ou réceptionnaire absent.');
+  });
+
+  it('flags a verified or remitted collection attached to an order that is not delivered', async () => {
+    const collection = makeRemittedCollection({
+      order: { ...makeRemittedCollection().order, status: 'CANCELLED' },
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une collecte déclarée ou traitée est associée à une commande qui n’est pas livrée.',
+    );
+  });
+
+  it('flags collection and adjustment currencies that do not use XOF', async () => {
+    const collection = makeRemittedCollection({
+      currency: 'EUR',
+      adjustments: [{ amount: amount(500), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain('La collecte utilise une devise différente du FCFA (XOF).');
+    expect(result.items[0].findings).toContain('Une régularisation utilise une devise incohérente avec la collecte.');
+  });
+});
