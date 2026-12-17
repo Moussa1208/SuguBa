@@ -2,6 +2,7 @@ import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
 import AccountSection from './components/AccountSection';
 import FavoritesSection from './components/FavoritesSection';
+import MessagesSection from './components/MessagesSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -825,29 +826,23 @@ export default function App() {
         onRemove={(productId) => void favorite(productId, true)}
         onPageChange={setFavoritesPage}
       />
-          {view === 'messages' && <main className="section-block">
-            <h3>Mes discussions</h3>
-            {!token ? <button type="button" onClick={() => setView('account')}>Se connecter</button> : <>
-              <button type="button" onClick={() => setRefresh((value) => value + 1)}>Actualiser</button>
-              {sectionError && <p role="alert">{sectionError}</p>}
-              {conversations && <>
-                {conversations.items.length === 0 && <p>Aucune discussion sur cette page.</p>}
-                {conversations.items.map((conversation) => <button type="button" key={conversation.id} onClick={() => { setConversationId(conversation.id); setMessages(null); setMessagePage(1); }}>{conversation.shop.name}</button>)}
-                <Pagination page={conversations.page} total={conversations.total} pageSize={conversations.limit} onChange={setConversationPage} />
-              </>}
-              {conversationId && <>
-                <h4>Messages</h4>
-                {messages && <>
-                  {messages.items.map((message) => <p key={message.id}><strong>{message.sender.name}</strong> : {message.body}</p>)}
-                  <Pagination page={messages.page} total={messages.total} pageSize={messages.limit} onChange={setMessagePage} />
-                </>}
-                <form onSubmit={(event) => void sendMessage(event)}>
-                  <label className="field">Votre message<textarea value={messageBody} onChange={(event) => setMessageBody(event.target.value)} maxLength={2000} required /></label>
-                  <button type="submit">Envoyer</button>
-                </form>
-              </>}
-            </>}
-          </main>}
+      <MessagesSection
+        token={token}
+        conversations={conversations}
+        conversationPage={conversationPage}
+        conversationId={conversationId}
+        messages={messages}
+        messagePage={messagePage}
+        messageBody={messageBody}
+        error={sectionError}
+        onLogin={() => setView('account')}
+        onRefresh={() => setRefresh((value) => value + 1)}
+        onConversationSelect={(id) => { setConversationId(id); setMessages(null); setMessagePage(1); }}
+        onConversationPageChange={setConversationPage}
+        onMessagePageChange={setMessagePage}
+        onMessageBodyChange={setMessageBody}
+        onSendMessage={(event) => void sendMessage(event)}
+      />
     </div>
   );
 }
