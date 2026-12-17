@@ -1043,4 +1043,29 @@ describe('COD cash collection reconciliation workflow metadata', () => {
       'Des métadonnées de remise existent avant le statut REMITTED.',
     );
   });
+
+  it.each([
+    ['négatif', -100],
+    ['nul', 0],
+    ['non entier', 100.5],
+  ])('flags an adjustment with an invalid %s amount during reconciliation', async (_label, invalidAmount) => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(invalidAmount as number), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une régularisation contient un montant nul, négatif ou non entier.',
+    );
+  });
+
+  it('flags adjustment totals that exceed the collected amount', async () => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(6000), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le cumul des régularisations dépasse le montant collecté.',
+    );
+  });
+
 });
