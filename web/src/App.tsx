@@ -12,7 +12,7 @@ import HomeSection from './components/HomeSection';
 import ShopDetailSection from './components/ShopDetailSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
-import { money, variantLabel, lineTotal } from './utils/marketplace';
+import { money, variantLabel } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
@@ -24,7 +24,7 @@ import { useShopFollowData } from './hooks/useShopFollowData';
 import { useGoogleSignIn } from './hooks/useGoogleSignIn';
 import { useCheckout } from './hooks/useCheckout';
 import type {
-  Variant, Product, Shop, Category, CartLine, User, Order,
+  Variant, Product, Shop, Category, User, Order,
   View, Conversation, ApiPage,
 } from './types/marketplace';
 
