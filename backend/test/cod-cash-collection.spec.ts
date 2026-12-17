@@ -1011,4 +1011,36 @@ describe('COD cash collection reconciliation workflow metadata', () => {
       'Le montant déclaré ne correspond pas au montant attendu pour ce statut.',
     );
   });
+
+  it('flags verification metadata before the collection reaches VERIFIED', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DECLARED',
+      verifiedAt: now,
+      verifiedById: admin.id,
+      remittedAmount: amount(0),
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Des métadonnées de vérification existent avant le statut VERIFIED.',
+    );
+  });
+
+  it('flags remittance metadata before the collection reaches REMITTED', async () => {
+    const collection = makeRemittedCollection({
+      status: 'VERIFIED',
+      remittedAmount: amount(0),
+      remittedAt: now,
+      receivedById: admin.id,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: makeRemittedCollection().ledgerEntries.slice(0, 3),
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Des métadonnées de remise existent avant le statut REMITTED.',
+    );
+  });
 });
