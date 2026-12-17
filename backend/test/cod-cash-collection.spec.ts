@@ -937,4 +937,78 @@ describe('COD cash collection reconciliation workflow metadata', () => {
     expect(result.items[0].findings).toContain('La collecte utilise une devise différente du FCFA (XOF).');
     expect(result.items[0].findings).toContain('Une régularisation utilise une devise incohérente avec la collecte.');
   });
+
+  it('flags declaration data attached to a PENDING collection', async () => {
+    const collection = makeRemittedCollection({
+      status: 'PENDING',
+      collectedAmount: amount(1000),
+      remittedAmount: amount(0),
+      declaredAt: now,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une collecte en attente contient déjà des données de déclaration.',
+    );
+  });
+
+  it('flags a PARTIAL collection whose collected amount has reached the expected amount', async () => {
+    const collection = makeRemittedCollection({
+      status: 'PARTIAL',
+      remittedAmount: amount(0),
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le montant d’une collecte partielle doit être strictement compris entre zéro et le montant attendu.',
+    );
+  });
+
+  it('flags a DISPUTED collection without dispute date and administrator', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DISPUTED',
+      collectedAmount: amount(2000),
+      remittedAmount: amount(0),
+      disputedAt: null,
+      disputedById: null,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Traçabilité du litige incomplète : date ou administrateur absent.',
+    );
+  });
+
+  it('flags a DECLARED collection whose collected amount is below the expected amount', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DECLARED',
+      collectedAmount: amount(4500),
+      remittedAmount: amount(0),
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le montant déclaré ne correspond pas au montant attendu pour ce statut.',
+    );
+  });
 });
