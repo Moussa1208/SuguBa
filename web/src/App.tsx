@@ -9,6 +9,7 @@ import CatalogSection from './components/CatalogSection';
 import ShopsSection from './components/ShopsSection';
 import ProductDetailSection from './components/ProductDetailSection';
 import HomeSection from './components/HomeSection';
+import ShopDetailSection from './components/ShopDetailSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -562,44 +563,25 @@ export default function App() {
         }}
       />
 
-      {view === 'shop' && (
-        <main className="shop-detail-page">
-          <div className="breadcrumb"><button type="button" onClick={() => setView('home')}>Accueil</button><span>›</span><button type="button" onClick={() => setView('shops')}>Boutiques</button><span>›</span><strong>{shopDetail?.name || 'Boutique'}</strong></div>
-          {shopDetailLoading && <p>Chargement de la boutique…</p>}
-          {shopDetailError && <p className="error" role="alert">{shopDetailError}</p>}
-          {!shopDetailLoading && !shopDetailError && shopDetail && shopProducts && (
-            <>
-              <section className="shop-cover-banner">
-                <img className="shop-cover-logo" src={shopDetail.logoUrl || marketImages.textile} alt={`Logo ${shopDetail.name}`} />
-                <div><h1>{shopDetail.name} <span>{shopDetail.isVerified ? '●' : ''}</span></h1><p>{shopDetail.description || `${shopDetail.neighborhood} · ${shopDetail.region}`}</p><p>{shopDetail.isVerified ? 'Boutique vérifiée' : 'Boutique locale'} · {shopDetail.openingHours || 'Horaires à confirmer'}</p></div>
-                <div className="shop-banner-actions"><button type="button" onClick={() => void followShop(shopDetail.id)}>{followedShops.has(shopDetail.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button><button type="button" className="outline" onClick={() => void contactShop(shopDetail.id)}>Contacter le marchand</button></div>
-              </section>
-              <div className="shop-stats"><span><b>{shopDetail._count?.products ?? shopProducts.total}</b> Produits</span><span><b>{shopDetail._count?.followers ?? 0}</b> Abonnés</span><span><b>{shopDetail.shop_categories?.length ?? 0}</b> Catégories</span><span><b>{shopDetail.isVerified ? 'Vérifiée' : 'Active'}</b> Boutique</span><button type="button" onClick={() => void contactShop(shopDetail.id)}>Discuter avec la boutique</button></div>
-              <div className="shop-content-grid">
-                <aside className="shop-filters"><h3>Catégories de la boutique</h3><label><input type="radio" name="shop-category" checked={!shopCategoryId} onChange={() => { setShopCategoryId(''); setShopProductsPage(1); }} />Tout<span>{shopDetail._count?.products ?? shopProducts.total}</span></label>{shopDetail.shop_categories?.map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={shopCategoryId === category.id} onChange={() => { setShopCategoryId(category.id); setShopProductsPage(1); }} />{category.name}<span>{category._count.products}</span></label>)}<hr /><h3>Boutique</h3><p>{shopDetail.openingHours || 'Horaires à confirmer avec la boutique.'}</p><p>{shopDetail.returnPolicy || 'Consultez la boutique pour la politique de retour.'}</p></aside>
-                <section className="shop-products-panel">
-                  <div className="shop-products-head"><h2>Tous les produits <span>({shopProducts.total})</span></h2><div><label className="shop-product-search">⌕<input placeholder="Rechercher un produit…" value={shopProductSearch} onChange={(event) => { setShopProductSearch(event.target.value); setShopProductsPage(1); }} /></label></div></div>
-                  {shopProducts.items.length === 0 && <p>Aucun produit disponible.</p>}
-                  <div className="shop-catalog-grid">
-                    {shopProducts.items.map((product, index) => (
-                      <article className="shop-product-card" key={product.id}>
-                        <button type="button" className="shop-product-image" onClick={() => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}>
-                          <img src={product.images[0]?.url || marketImages.textile} alt={product.name} />
-                          {index < 2 && <span className="product-badge">{index === 0 ? 'Nouveau' : 'Populaire'}</span>}
-                        </button>
-                        <h4>{product.name}</h4><p>★ 4.8 <span>({12 + index})</span></p>
-                        <strong>{product.variants[0] ? money(product.variants[0].price) : 'Indisponible'}</strong>
-                        <button type="button" className="add-small" onClick={() => product.variants[0] && void addToCart(product, product.variants[0])} disabled={!product.variants[0]}>Ajouter</button>
-                      </article>
-                    ))}
-                  </div>
-                  <Pagination page={shopProducts.page} total={shopProducts.total} pageSize={shopProducts.pageSize} onChange={setShopProductsPage} />
-                </section>
-              </div>
-            </>
-          )}
-        </main>
-      )}
+      <ShopDetailSection
+        view={view}
+        shop={shopDetail}
+        products={shopProducts}
+        loading={shopDetailLoading}
+        error={shopDetailError}
+        followed={followedShops}
+        categoryId={shopCategoryId}
+        search={shopProductSearch}
+        onHome={() => setView('home')}
+        onShops={() => setView('shops')}
+        onFollow={(shopId) => void followShop(shopId)}
+        onContact={(shopId) => void contactShop(shopId)}
+        onCategoryChange={(id) => { setShopCategoryId(id); setShopProductsPage(1); }}
+        onSearchChange={(value) => { setShopProductSearch(value); setShopProductsPage(1); }}
+        onPageChange={setShopProductsPage}
+        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
+        onAddToCart={(product, variant) => void addToCart(product, variant)}
+      />
 
       <CartSection
         view={view}
