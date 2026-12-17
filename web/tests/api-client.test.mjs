@@ -54,6 +54,22 @@ test('requests with a body add JSON content type and preserve custom headers', a
   });
 });
 
+test('caller content type overrides the default JSON content type', async (t) => {
+  let received;
+  mockFetch(t, async (_url, options) => {
+    received = options;
+    return jsonResponse({ accepted: true });
+  });
+
+  await request('/upload', {
+    method: 'POST',
+    body: 'raw payload',
+    headers: { 'Content-Type': 'application/octet-stream' },
+  });
+
+  assert.equal(received.headers['Content-Type'], 'application/octet-stream');
+});
+
 test('failed requests join validation messages and expose the HTTP status', async (t) => {
   mockFetch(t, async () => jsonResponse({
     message: ['Quantité invalide', 'Stock insuffisant'],
@@ -82,4 +98,13 @@ test('failed requests use the default message when the API omits one', async (t)
       return true;
     },
   );
+});
+
+test('network errors from fetch are propagated unchanged', async (t) => {
+  const networkError = new TypeError('Failed to fetch');
+  mockFetch(t, async () => {
+    throw networkError;
+  });
+
+  await assert.rejects(request('/products'), (error) => error === networkError);
 });
