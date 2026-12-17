@@ -16,6 +16,7 @@ import { money, variantLabel, lineTotal } from './utils/marketplace';
 import { orderStatus, marketImages, categories } from './constants/marketplace';
 import StoreHeader from './components/StoreHeader';
 import { useCatalogData } from './hooks/useCatalogData';
+import { useOrdersData } from './hooks/useOrdersData';
 import { useShopData } from './hooks/useShopData';
 import type {
   Variant, Product, Shop, Category, CartLine, User, Order,
@@ -42,6 +43,8 @@ export default function App() {
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
   const [followedShops, setFollowedShops] = useState<Set<string>>(new Set());
+  const { orders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
+    useOrdersData(view, token, user);
   const [cart, setCart] = useState<CartLine[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -58,11 +61,6 @@ export default function App() {
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const [uncertainShop, setUncertainShop] = useState('');
-  const [orders, setOrders] = useState<Order[]>([]);
-  const [ordersLoading, setOrdersLoading] = useState(false);
-  const [ordersError, setOrdersError] = useState('');
-  const [ordersPage, setOrdersPage] = useState(1);
-  const [ordersTotal, setOrdersTotal] = useState(0);
   const [favorites, setFavorites] = useState<ApiPage<Product> | null>(null);
   const [favoritesPage, setFavoritesPage] = useState(1);
   const [conversations, setConversations] = useState<ApiPage<Conversation> | null>(null);
@@ -179,27 +177,6 @@ export default function App() {
     setShopProductsPage(1);
     setView('shop');
   };
-
-  const loadOrders = useCallback(async () => {
-    if (!token || !user) return;
-    setOrdersLoading(true);
-    setOrdersError('');
-    try {
-      const data = await request<{ items: Order[]; total: number }>(`/orders?page=${ordersPage}&limit=20&customerOnly=true`, {
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setOrders(data.items.filter((order) => order.customerId === user.id));
-      setOrdersTotal(data.total);
-    } catch (err) {
-      setOrdersError(err instanceof Error ? err.message : 'Impossible de charger les commandes.');
-    } finally {
-      setOrdersLoading(false);
-    }
-  }, [ordersPage, token, user]);
-
-  useEffect(() => {
-    if (view === 'orders') void loadOrders();
-  }, [view, loadOrders]);
 
   const requireSession = async () => {
     if (!token) {
