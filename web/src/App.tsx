@@ -19,9 +19,10 @@ import { useCatalogData } from './hooks/useCatalogData';
 import { useOrdersData } from './hooks/useOrdersData';
 import { useShopData } from './hooks/useShopData';
 import { useFavoritesData } from './hooks/useFavoritesData';
+import { useMessagesData } from './hooks/useMessagesData';
 import type {
   Variant, Product, Shop, Category, CartLine, User, Order,
-  View, Conversation, Message, ApiPage,
+  View, Conversation, ApiPage,
 } from './types/marketplace';
 
 export default function App() {
@@ -62,16 +63,15 @@ export default function App() {
   const [error, setError] = useState('');
   const [uncertain, setUncertain] = useState(false);
   const [uncertainShop, setUncertainShop] = useState('');
-  const [conversations, setConversations] = useState<ApiPage<Conversation> | null>(null);
-  const [conversationPage, setConversationPage] = useState(1);
-  const [conversationId, setConversationId] = useState('');
-  const [messages, setMessages] = useState<ApiPage<Message> | null>(null);
-  const [messagePage, setMessagePage] = useState(1);
   const [messageBody, setMessageBody] = useState('');
   const [sectionError, setSectionError] = useState('');
   const [refresh, setRefresh] = useState(0);
   const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
     useFavoritesData(token, view, refresh, setSectionError);
+  const {
+    conversations, setConversations, conversationPage, setConversationPage,
+    conversationId, setConversationId, messages, setMessages, messagePage, setMessagePage,
+  } = useMessagesData(token, view, refresh, setSectionError);
   const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
 
   const finishLogin = useCallback((result: { access_token: string; user: User }) => {
@@ -119,25 +119,6 @@ export default function App() {
     }
     return () => { active = false; };
   }, [view, token, googleClientId, finishLogin]);
-
-  useEffect(() => {
-    if (!token || view !== 'messages') return;
-    const controller = new AbortController();
-    setSectionError('');
-    request<ApiPage<Conversation>>(`/conversations?page=${conversationPage}&limit=20`, {
-      headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-    }).then(setConversations).catch((err: unknown) => {
-      if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Discussions indisponibles.');
-    });
-    if (conversationId) {
-      request<ApiPage<Message>>(`/conversations/${conversationId}/messages?page=${messagePage}&limit=20`, {
-        headers: { Authorization: `Bearer ${token}` }, signal: controller.signal,
-      }).then(setMessages).catch((err: unknown) => {
-        if (!controller.signal.aborted) setSectionError(err instanceof Error ? err.message : 'Messages indisponibles.');
-      });
-    }
-    return () => controller.abort();
-  }, [token, view, conversationPage, conversationId, messagePage, refresh]);
 
   useEffect(() => {
     if (!token || (view !== 'shop' && view !== 'product')) return;
