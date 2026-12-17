@@ -600,4 +600,37 @@ describe('security regressions', () => {
     expect(tx.order.findUnique).toHaveBeenCalled();
   });
 
+
+  it('rejects a stale concurrent driver assignment without writing an audit event', async () => {
+    const tx = {
+      order: {
+        updateMany: jest.fn().mockResolvedValue({ count: 0 }),
+        findUnique: jest.fn(),
+      },
+      orderAudit: { create: jest.fn() },
+    };
+    const prisma = {
+      order: { findUnique: jest.fn().mockResolvedValue({
+        id: 'order-1', shopId: 'shop-1', status: OrderStatus.CONFIRMED,
+        driverId: null, paymentMethod: 'MOBILE_MONEY',
+      }) },
+      user: { findUnique: jest.fn().mockResolvedValue({
+        id: 'driver-1', role: Role.DRIVER, status: UserStatus.ACTIVE, driverAvailable: true,
+      }) },
+      $transaction: jest.fn((callback) => callback(tx)),
+    };
+    const service = new OrdersService(prisma as unknown as PrismaService);
+
+    await expect(service.assignDriver({
+      id: 'admin-1', phone: '+22360000000', role: Role.ADMIN,
+      permissions: ['orders.assign_driver'],
+    }, 'order-1', 'driver-1')).rejects.toBeInstanceOf(ConflictException);
+
+    expect(tx.order.updateMany).toHaveBeenCalledWith(expect.objectContaining({
+      where: { id: 'order-1', status: OrderStatus.CONFIRMED, driverId: null },
+    }));
+    expect(tx.orderAudit.create).not.toHaveBeenCalled();
+    expect(tx.order.findUnique).not.toHaveBeenCalled();
+  });
+
 });
