@@ -1,5 +1,6 @@
 import { FormEvent, useCallback, useEffect, useRef, useState } from 'react';
 import MerchantRegistration from './MerchantRegistration';
+import AccountSection from './components/AccountSection';
 import MerchantPortal from './MerchantPortal';
 import { ApiError, request } from './services/api/client';
 import { money, variantLabel, lineTotal } from './utils/marketplace';
@@ -776,24 +777,35 @@ export default function App() {
           )}
         </main>
       )}
-          {view === 'account' && (
-            <main className="section-block">
-              <h3>Mon compte</h3>
-              {token ? <p className="session">Connecté : {user?.name} <button type="button" disabled={submitting} onClick={() => {
-                sessionToken.current = ''; setToken(''); setUser(null); setCart([]); setOrders([]); setFavorites(null); setConversations(null); setMessages(null); setConversationId(''); setUncertain(false); setNotice('Déconnecté.');
-              }}>Déconnexion</button></p> : <>
-                <form className="login-form" onSubmit={(event) => void login(event)}>
-                  <h4>{registering ? 'Créer un compte' : 'Connexion'}</h4>
-                  {registering && <label className="field">Nom<input value={name} onChange={(event) => setName(event.target.value)} minLength={2} maxLength={100} required /></label>}
-                  <label className="field">{registering ? 'Nom d’utilisateur' : 'Téléphone ou nom d’utilisateur'}<input value={identifier} onChange={(event) => setIdentifier(event.target.value)} autoComplete="username" required /></label>
-                  <label className="field">Mot de passe<input type="password" value={password} onChange={(event) => setPassword(event.target.value)} autoComplete={registering ? 'new-password' : 'current-password'} minLength={8} required /></label>
-                  <button type="submit" disabled={loginLoading}>{loginLoading ? 'Veuillez patienter…' : registering ? 'Créer mon compte' : 'Se connecter'}</button>
-                  <button type="button" className="text-button" onClick={() => setRegistering(!registering)}>{registering ? 'J’ai déjà un compte' : 'Créer un compte'}</button>
-                </form>
-                {googleClientId ? <div id="google-signin" /> : <p className="muted">La connexion Google n’est pas encore configurée.</p>}
-              </>}
-            </main>
-          )}
+      {view === 'account' && <AccountSection
+        token={token}
+        user={user}
+        submitting={submitting}
+        registering={registering}
+        onRegisteringChange={setRegistering}
+        name={name}
+        onNameChange={setName}
+        identifier={identifier}
+        onIdentifierChange={setIdentifier}
+        password={password}
+        onPasswordChange={setPassword}
+        loginLoading={loginLoading}
+        onLogin={(event) => void login(event)}
+        onLogout={() => {
+          sessionToken.current = '';
+          setToken('');
+          setUser(null);
+          setCart([]);
+          setOrders([]);
+          setFavorites(null);
+          setConversations(null);
+          setMessages(null);
+          setConversationId('');
+          setUncertain(false);
+          setNotice('Déconnecté.');
+        }}
+        googleClientId={googleClientId}
+      />}
           {view === 'merchant-space' && <MerchantPortal onBack={() => setView('account')} />}
       {view === 'merchant-register' && <MerchantRegistration
         onBack={() => setView('account')}
