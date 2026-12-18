@@ -39,21 +39,26 @@ function resolveShopMediaUrl(value: string): string {
   const rawUrl = value.trim();
   if (!rawUrl) return '';
   if (/^(data:|blob:)/i.test(rawUrl)) return rawUrl;
+
   try {
-    const apiOrigin = new URL(API_BASE_URL).origin;
-    const parsed = new URL(rawUrl, `${apiOrigin}/`);
-    // Older uploads may contain localhost from the API server environment.
-    // A visitor's browser must load them from the API host configured by the Web app.
+    // VITE_API_BASE_URL may be absolute (production) or relative (for example /api/v1).
+    // Resolve both forms against the current Web origin before building media URLs.
+    const configuredApi = new URL(API_BASE_URL, window.location.origin);
+    const parsed = new URL(rawUrl, configuredApi.origin);
+
+    // Old uploads can contain localhost even when the Web app is opened from another device.
+    // In that case, use the API host configured for this Web deployment.
     if (['localhost', '127.0.0.1', '0.0.0.0'].includes(parsed.hostname)) {
-      const configuredApi = new URL(apiOrigin);
       parsed.protocol = configuredApi.protocol;
       parsed.host = configuredApi.host;
     }
-    // Static files are served at /uploads, outside Nest's /api/v1 prefix.
+
+    // Uploaded files are served by Nest at /uploads, not under the /api/v1 prefix.
     parsed.pathname = parsed.pathname.replace(/^\/api\/v1(?=\/uploads\/)/, '');
     return parsed.toString();
   } catch {
-    return rawUrl;
+    // Keep relative paths usable instead of returning an invalid/empty URL.
+    return rawUrl.startsWith('/') ? new URL(rawUrl, window.location.origin).toString() : rawUrl;
   }
 }
 
