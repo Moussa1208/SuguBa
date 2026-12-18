@@ -10,7 +10,7 @@ type PublicShopQuery = Omit<PublicShopQueryInput, 'verifiedOnly'> & { verifiedOn
 function normalizeBannerUrl(value: string | null | undefined): string | null {
   if (!value) return null;
   const trimmed = value.trim();
-  const markdownLink = trimmed.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/i);
+  const markdownLink = trimmed.match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
   return markdownLink ? markdownLink[2] : trimmed;
 }
 
