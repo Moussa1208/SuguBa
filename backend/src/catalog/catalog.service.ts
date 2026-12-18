@@ -35,7 +35,9 @@ export class CatalogService {
           region: true,
           isVerified: true,
           bannerUrl: true,
+          bannerUrls: true,
           openingHours: true,
+          weeklyHours: true,
           _count: { select: { products: { where: { isPublished: true } }, followers: true } },
         },
         orderBy: [{ name: 'asc' }, { id: 'asc' }],
@@ -52,8 +54,8 @@ export class CatalogService {
       where: { id, ...publicShopWhere() },
       select: {
         id: true, name: true, slug: true, description: true, logoUrl: true,
-        bannerUrl: true, neighborhood: true, region: true, isVerified: true,
-        shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
+        bannerUrl: true, bannerUrls: true, neighborhood: true, region: true, isVerified: true,
+        shopPhone: true, whatsappPhone: true, openingHours: true, weeklyHours: true, returnPolicy: true,
         deliveryFee: true,
         shop_categories: {
           orderBy: { name: 'asc' },
