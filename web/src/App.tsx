@@ -1,415 +1,244 @@
-import { FormEvent, useCallback, useState } from 'react';
-import MerchantRegistration from './MerchantRegistration';
-import AccountSection from './components/AccountSection';
-import FavoritesSection from './components/FavoritesSection';
-import MessagesSection from './components/MessagesSection';
-import OrdersSection from './components/OrdersSection';
-import CartSection from './components/CartSection';
-import CatalogSection from './components/CatalogSection';
-import ShopsSection from './components/ShopsSection';
-import ProductDetailSection from './components/ProductDetailSection';
-import HomeSection from './components/HomeSection';
-import ShopDetailSection from './components/ShopDetailSection';
-import MerchantPortal from './MerchantPortal';
-import { request } from './services/api/client';
-import StoreHeader from './components/StoreHeader';
-import { useCatalogData } from './hooks/useCatalogData';
-import { useOrdersData } from './hooks/useOrdersData';
-import { useShopData } from './hooks/useShopData';
-import { useFavoritesData } from './hooks/useFavoritesData';
-import { useMessagesData } from './hooks/useMessagesData';
-import { useShopFollowData } from './hooks/useShopFollowData';
-import { useGoogleSignIn } from './hooks/useGoogleSignIn';
-import { useCheckout } from './hooks/useCheckout';
-import { useCartData } from './hooks/useCartData';
-import { useCustomerSession } from './hooks/useCustomerSession';
-import type {
-  Product, User, View, Conversation,
-} from './types/marketplace';
+import { useEffect, useMemo, useState } from 'react';
+
+const features = [
+  'Catalogue public',
+  'Recherche & filtres',
+  'Commandes rapides',
+  'Paiement à la livraison',
+];
+
+type CatalogProduct = {
+  id: string;
+  name: string;
+  category?: { name: string } | null;
+  variants: Array<{ price: number | string; stockQty: number }>;
+};
+
+const API_BASE = (import.meta as any).env?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+
+const shops = [
+  { name: 'AfroStyle', category: 'Mode & accessoires', rating: '4.9' },
+  { name: 'MaliMart', category: 'Électronique', rating: '4.8' },
+  { name: 'Keen Fresh', category: 'Alimentation', rating: '4.7' },
+];
+
+type StoreView = 'home' | 'catalog' | 'shops' | 'promo';
+
+const navigationItems: Array<{ key: StoreView; label: string }> = [
+  { key: 'home', label: 'Accueil' },
+  { key: 'catalog', label: 'Catalogue' },
+  { key: 'shops', label: 'Boutiques' },
+  { key: 'promo', label: 'Promotions' },
+];
 
 export default function App() {
-  const [view, setView] = useState<View>('home');
-  const {
-    products, setProducts, shopCategories, setShopCategories,
-    productPage, setProductPage, catalogRefresh, setCatalogRefresh,
-    catalogError, setCatalogError, catalogLoading, setCatalogLoading,
-    selectedVariants, setSelectedVariants, catalogSearch, setCatalogSearch,
-    catalogCategoryId, setCatalogCategoryId, catalogMinPrice, setCatalogMinPrice,
-    catalogMaxPrice, setCatalogMaxPrice, catalogInStock, setCatalogInStock,
-    catalogSort, setCatalogSort,
-  } = useCatalogData();
-  const [selectedProduct, setSelectedProduct] = useState<Product | null>(null);
-  const [selectedShopId, setSelectedShopId] = useState('');
-  const {
-    shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
-    shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
-    shopMinPrice, setShopMinPrice, shopMaxPrice, setShopMaxPrice,
-    shopInStock, setShopInStock, shopMinRating, setShopMinRating, shopSort, setShopSort,
-    shopDetailLoading, shopDetailError, shopPage, setShopPage,
-    shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
-  } = useShopData(view, selectedShopId);
-  const [identifier, setIdentifier] = useState('');
-  const [password, setPassword] = useState('');
-  const [registering, setRegistering] = useState(false);
-  const [name, setName] = useState('');
-  const [detailQuantity, setDetailQuantity] = useState(1);
-  const [deliveryNotes, setDeliveryNotes] = useState('');
-  const [token, setToken] = useState('');
-  const [user, setUser] = useState<User | null>(null);
-  const { orders, setOrders, ordersLoading, ordersError, ordersPage, ordersTotal, setOrdersPage, loadOrders } =
-    useOrdersData(view, token, user);
-  const [loginLoading, setLoginLoading] = useState(false);
-  const [notice, setNotice] = useState('');
-  const [error, setError] = useState('');
-  const { cart, setCart, addToCart, total, shopCount, cartCount } = useCartData(setError, setNotice);
-  const { followedShops, setFollowedShops } =
-    useShopFollowData(view, token, selectedShopId, selectedProduct?.shopId ?? '', setError);
-  const [messageBody, setMessageBody] = useState('');
-  const [sectionError, setSectionError] = useState('');
-  const [refresh, setRefresh] = useState(0);
-  const { favorites, setFavorites, favoritesPage, setFavoritesPage } =
-    useFavoritesData(token, view, refresh, setSectionError);
-  const {
-    conversations, setConversations, conversationPage, setConversationPage,
-    conversationId, setConversationId, messages, setMessages, messagePage, setMessagePage,
-  } = useMessagesData(token, view, refresh, setSectionError);
-  const googleClientId = (import.meta as ImportMeta & { env?: Record<string, string> }).env?.VITE_GOOGLE_CLIENT_ID;
+  const [activeView, setActiveView] = useState<StoreView>('home');
+  const [catalogItems, setCatalogItems] = useState<CatalogProduct[]>([]);
+  const [catalogLoading, setCatalogLoading] = useState(false);
+  const [catalogError, setCatalogError] = useState('');
+  const [addedProducts, setAddedProducts] = useState<Set<string>>(() => new Set());
 
-  const clearRelatedSessionData = useCallback(() => {
-    setFavorites(null);
-    setConversations(null);
-    setMessages(null);
-    setConversationId('');
+  useEffect(() => {
+    const loadCatalog = async () => {
+      setCatalogLoading(true);
+      try {
+        const response = await fetch(`${API_BASE}/catalog/products`);
+        if (!response.ok) {
+          throw new Error('Le catalogue est momentanément indisponible.');
+        }
+        const data = await response.json();
+        setCatalogItems(data.items ?? []);
+        setCatalogError('');
+      } catch (error) {
+        setCatalogError(error instanceof Error ? error.message : 'Impossible de charger le catalogue.');
+      } finally {
+        setCatalogLoading(false);
+      }
+    };
+    void loadCatalog();
   }, []);
 
-  const {
-    sessionToken,
-    finishLogin,
-    requireSession,
-    login,
-  } = useCustomerSession({
-    token,
-    identifier,
-    password,
-    registering,
-    name,
-    setToken,
-    setUser,
-    setLoginLoading,
-    setPassword,
-    setOrdersPage,
-    setNotice,
-    setError,
-    setView,
-    clearRelatedData: clearRelatedSessionData,
-  });
-
-  useGoogleSignIn(view, token, googleClientId, finishLogin, setError);
-
-
-
-
-  const openShop = (id: string) => {
-    setSelectedShopId(id);
-    setShopProductsPage(1);
-    setView('shop');
-  };
-
-  const { checkout, submitting, uncertain, uncertainShop, setUncertain } = useCheckout({
-    token,
-    cart,
-    deliveryNotes,
-    requireSession,
-    setCart,
-    setError,
-    setNotice,
-  });
-
-  const favorite = async (productId: string, remove = false) => {
-    if (!await requireSession()) return;
-    try {
-      await request(`/favorites/${productId}`, {
-        method: remove ? 'DELETE' : 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setNotice(remove ? 'Produit retiré des favoris.' : 'Produit ajouté aux favoris.');
-      setRefresh((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Action impossible.');
+  const activeSection = useMemo(() => {
+    if (activeView === 'catalog') {
+      return 'catalog';
     }
-  };
 
-  const followShop = async (shopId: string) => {
-    if (!await requireSession()) return;
-    const following = followedShops.has(shopId);
-    setError('');
-    try {
-      await request(`/catalog/shops/${shopId}/follow`, {
-        method: following ? 'DELETE' : 'PUT',
-        headers: { Authorization: `Bearer ${token}` },
-      });
-      setFollowedShops((current) => {
-        const next = new Set(current);
-        if (following) next.delete(shopId);
-        else next.add(shopId);
-        return next;
-      });
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Suivi de la boutique impossible.');
+    if (activeView === 'shops') {
+      return 'boutiques';
     }
-  };
 
-  const contactShop = async (shopId: string) => {
-    if (!await requireSession()) return;
-    try {
-      const conversation = await request<Conversation>('/conversations', {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ shopId }),
-      });
-      setConversationId(conversation.id);
-      setMessagePage(1);
-      setMessages(null);
-      setView('messages');
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Discussion indisponible.');
+    if (activeView === 'promo') {
+      return 'promo';
     }
-  };
 
-  const sendMessage = async (event: FormEvent) => {
-    event.preventDefault();
-    if (!messageBody.trim() || !await requireSession()) return;
-    try {
-      await request(`/conversations/${conversationId}/messages`, {
-        method: 'POST',
-        headers: { Authorization: `Bearer ${token}` },
-        body: JSON.stringify({ body: messageBody }),
-      });
-      setMessageBody('');
-      setMessagePage(1);
-      setRefresh((value) => value + 1);
-    } catch (err) {
-      setError(err instanceof Error ? err.message : 'Envoi impossible.');
+    return 'home';
+  }, [activeView]);
+
+  const goToSection = (nextView: StoreView) => {
+    setActiveView(nextView);
+    const sectionId = nextView === 'home' ? 'home' : nextView === 'catalog' ? 'catalog' : nextView === 'shops' ? 'boutiques' : 'promo';
+    const target = document.getElementById(sectionId);
+    if (target) {
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
     }
   };
 
   return (
     <div className="page-shell storefront-shell">
-      <StoreHeader
-        view={view}
-        user={user}
-        token={token}
-        cartCount={cartCount}
-        catalogSearch={catalogSearch}
-        onHome={() => setView('home')}
-        onSearchFocus={() => setView('catalog')}
-        onSearchChange={(value) => { setCatalogSearch(value); setProductPage(1); }}
-        onNavigate={(nextView) => { setView(nextView); setError(''); setNotice(''); }}
-        onOpenMerchantRegistration={() => setView('merchant-register')}
-        onOpenMerchantSpace={() => setView('merchant-space')}
-      />
+      <header className="topbar">
+        <div className="brand-group">
+          <div className="brand-mark">S</div>
+          <div>
+            <p className="eyebrow">Marketplace locale</p>
+            <h1>SuguBa</h1>
+          </div>
+        </div>
 
-      {notice && <p className="feedback success" role="status">{notice}</p>}
-      {error && <p className="feedback error" role="alert">{error}</p>}
+        <nav aria-label="Navigation principale">
+          {navigationItems.map((item) => (
+            <button
+              key={item.key}
+              type="button"
+              className={activeView === item.key ? 'nav-link active' : 'nav-link'}
+              onClick={() => goToSection(item.key)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </nav>
+      </header>
 
-      <HomeSection
-        view={view}
-        shops={shops}
-        onOpenCatalog={() => setView('catalog')}
-        onOpenShops={() => setView('shops')}
-        onOpenShop={openShop}
-      />
+      {activeView === 'home' && (
+        <main id="home" className="hero">
+          <section className="hero-copy">
+            <span className="pill">SuguBa client</span>
+            <h2>Des produits locaux, livrés simplement.</h2>
+            <p>
+              Trouvez des boutiques vérifiées, profitez d’un catalogue moderne et commandez
+              en quelques clics depuis votre mobile ou votre navigateur.
+            </p>
+            <div className="cta-row">
+              <button type="button" onClick={() => goToSection('catalog')}>Explorer le catalogue</button>
+              <button type="button" className="secondary" onClick={() => goToSection('shops')}>Découvrir les boutiques</button>
+            </div>
+            <ul className="feature-list">
+              {features.map((feature) => (
+                <li key={feature}>{feature}</li>
+              ))}
+            </ul>
+          </section>
 
-      <CatalogSection
-        view={view}
-        products={products}
-        categories={shopCategories}
-        loading={catalogLoading}
-        error={catalogError}
-        categoryId={catalogCategoryId}
-        minPrice={catalogMinPrice}
-        maxPrice={catalogMaxPrice}
-        inStockOnly={catalogInStock}
-        sort={catalogSort}
-        selectedVariants={selectedVariants}
-        submitting={submitting}
-        onCategoryChange={(id) => { setCatalogCategoryId(id); setProductPage(1); }}
-        onResetFilters={() => { setCatalogCategoryId(''); setCatalogMinPrice(0); setCatalogMaxPrice(''); setCatalogInStock(false); setCatalogSearch(''); }}
-        onMinPriceChange={(value) => { setCatalogMinPrice(value); setProductPage(1); }}
-        onMaxPriceChange={(value) => { setCatalogMaxPrice(value); setProductPage(1); }}
-        onInStockChange={(value) => { setCatalogInStock(value); setProductPage(1); }}
-        onSortChange={(value) => { setCatalogSort(value); setProductPage(1); }}
-        onPageChange={setProductPage}
-        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
-        onOpenShop={openShop}
-        onAddToCart={(product, variant) => void addToCart(product, variant)}
-      />
+          <aside className="hero-card">
+            <div className="mini-card">
+              <span className="mini-label">Aujourd’hui</span>
+              <strong>12 boutiques actives</strong>
+            </div>
+            <div className="mini-card highlight">
+              <span className="mini-label">Livraison</span>
+              <strong>24-48h selon la zone</strong>
+            </div>
+            <div className="mini-card">
+              <span className="mini-label">Top catégories</span>
+              <strong>Mode • Électronique • Alimentation</strong>
+            </div>
+          </aside>
+        </main>
+      )}
 
-      <ShopsSection
-        view={view}
-        shops={shops}
-        loading={shopsLoading}
-        error={shopsError}
-        onRefresh={() => setShopsRefresh((value) => value + 1)}
-        onOpenShop={openShop}
-        onPageChange={setShopPage}
-      />
+      {activeView === 'catalog' && (
+        <section id="catalog" className="section-block">
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">Catalogue</p>
+              <h3>Produits populaires</h3>
+            </div>
+            <button type="button" className="text-button" onClick={() => goToSection('promo')}>Voir plus</button>
+          </div>
 
-      <ProductDetailSection
-        view={view}
-        product={selectedProduct}
-        products={products}
-        selectedVariants={selectedVariants}
-        followedShops={followedShops}
-        submitting={submitting}
-        detailQuantity={detailQuantity}
-        onViewHome={() => setView('home')}
-        onViewCatalog={() => setView('catalog')}
-        onFollowShop={(shopId) => void followShop(shopId)}
-        onContactShop={(shopId) => void contactShop(shopId)}
-        onFavorite={(productId) => void favorite(productId)}
-        onVariantChange={(productId, variantId) => {
-          setSelectedVariants({ ...selectedVariants, [productId]: variantId });
-          setDetailQuantity(selectedProduct?.minOrderQty ?? 1);
-        }}
-        onQuantityChange={setDetailQuantity}
-        onAddToCart={(product, variant, quantity) => void addToCart(product, variant, quantity)}
-        onBuyNow={(product, variant, quantity) => {
-          addToCart(product, variant, quantity);
-          setView('cart');
-        }}
-        onOpenRelatedProduct={(product) => {
-          setSelectedProduct(product);
-          setDetailQuantity(product.minOrderQty);
-          setView('product');
-        }}
-      />
+          <div className="product-grid" aria-live="polite">
+            {catalogLoading && <p>Chargement du catalogue…</p>}
+            {!catalogLoading && catalogError && <p>{catalogError}</p>}
+            {!catalogLoading && !catalogError && catalogItems.length === 0 && (
+              <p>Aucun produit disponible pour le moment.</p>
+            )}
+            {catalogItems.map((item) => {
+              const availableVariant = item.variants
+                .filter((variant) => variant.stockQty > 0)
+                .sort((a, b) => Number(a.price) - Number(b.price))[0];
+              const added = addedProducts.has(item.id);
+              return (
+              <article key={item.id} className="product-card">
+                <div className="product-image" aria-hidden="true" />
+                <span className="tag">{item.category?.name ?? 'Catalogue'}</span>
+                <h4>{item.name}</h4>
+                <div className="price-row">
+                  <strong>
+                    {availableVariant
+                      ? `FCFA ${Number(availableVariant.price).toLocaleString('fr-FR')}`
+                      : 'Indisponible'}
+                  </strong>
+                  <button
+                    type="button"
+                    disabled={!availableVariant}
+                    onClick={() => {
+                      setAddedProducts((current) => {
+                        const next = new Set(current);
+                        if (next.has(item.id)) next.delete(item.id);
+                        else next.add(item.id);
+                        return next;
+                      });
+                    }}
+                  >
+                    {added ? 'Ajouté' : 'Ajouter'}
+                  </button>
+                </div>
+              </article>
+            )})}
+          </div>
+        </section>
+      )}
 
-      <ShopDetailSection
-        view={view}
-        shop={shopDetail}
-        products={shopProducts}
-        loading={shopDetailLoading}
-        error={shopDetailError}
-        followed={followedShops}
-        categoryId={shopCategoryId}
-        search={shopProductSearch}
-        minPrice={shopMinPrice}
-        maxPrice={shopMaxPrice}
-        inStockOnly={shopInStock}
-        minRating={shopMinRating}
-        sort={shopSort}
-        onHome={() => setView('home')}
-        onShops={() => setView('shops')}
-        onFollow={(shopId) => void followShop(shopId)}
-        onContact={(shopId) => void contactShop(shopId)}
-        onCategoryChange={(id) => { setShopCategoryId(id); setShopProductsPage(1); }}
-        onSearchChange={(value) => { setShopProductSearch(value); setShopProductsPage(1); }}
-        onMinPriceChange={(value) => { setShopMinPrice(value); setShopProductsPage(1); }}
-        onMaxPriceChange={(value) => { setShopMaxPrice(value); setShopProductsPage(1); }}
-        onInStockChange={(value) => { setShopInStock(value); setShopProductsPage(1); }}
-        onMinRatingChange={(value) => { setShopMinRating(value); setShopProductsPage(1); }}
-        onSortChange={(value) => { setShopSort(value); setShopProductsPage(1); }}
-        onPageChange={setShopProductsPage}
-        onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
-        onAddToCart={(product, variant) => void addToCart(product, variant)}
-      />
+      {activeView === 'shops' && (
+        <section id="boutiques" className="section-block">
+          <div className="section-head">
+            <div>
+              <p className="eyebrow">Boutiques</p>
+              <h3>Marchands vérifiés</h3>
+            </div>
+          </div>
 
-      <CartSection
-        view={view}
-        cart={cart}
-        total={total}
-        shopCount={shopCount}
-        submitting={submitting}
-        token={token}
-        deliveryNotes={deliveryNotes}
-        uncertain={uncertain}
-        uncertainShop={uncertainShop}
-        onQuantityChange={(variantId, delta) => setCart((current) => current.map((item) =>
-          item.variant.id === variantId ? { ...item, quantity: item.quantity + delta } : item
-        ))}
-        onRemove={(variantId) => setCart((current) => current.filter((item) => item.variant.id !== variantId))}
-        onDeliveryNotesChange={setDeliveryNotes}
-        onCheckout={() => void checkout()}
-        onViewOrders={() => setView('orders')}
-        onResume={() => setUncertain(false)}
-        onLogin={() => setView('account')}
-      />
+          <div className="shop-grid">
+            {shops.map((shop) => (
+              <article key={shop.name} className="shop-card">
+                <div className="shop-logo">{shop.name.slice(0, 2).toUpperCase()}</div>
+                <div>
+                  <h4>{shop.name}</h4>
+                  <p>{shop.category}</p>
+                </div>
+                <span>★ {shop.rating}</span>
+              </article>
+            ))}
+          </div>
+        </section>
+      )}
 
-      <OrdersSection
-        view={view}
-        token={token}
-        orders={orders}
-        loading={ordersLoading}
-        error={ordersError}
-        page={ordersPage}
-        total={ordersTotal}
-        onRefresh={() => void loadOrders()}
-        onPageChange={setOrdersPage}
-      />
-      {view === 'account' && <AccountSection
-        token={token}
-        user={user}
-        submitting={submitting}
-        registering={registering}
-        onRegisteringChange={setRegistering}
-        name={name}
-        onNameChange={setName}
-        identifier={identifier}
-        onIdentifierChange={setIdentifier}
-        password={password}
-        onPasswordChange={setPassword}
-        loginLoading={loginLoading}
-        onLogin={(event) => void login(event)}
-        onLogout={() => {
-          sessionToken.current = '';
-          setToken('');
-          setUser(null);
-          setCart([]);
-          setOrders([]);
-          clearRelatedSessionData();
-          setUncertain(false);
-          setNotice('Déconnecté.');
-        }}
-        googleClientId={googleClientId}
-      />}
-          {view === 'merchant-space' && <MerchantPortal onBack={() => setView('account')} />}
-      {view === 'merchant-register' && <MerchantRegistration
-        onBack={() => setView('account')}
-        onSuccess={(message) => { setNotice(message); setView('account'); }}
-      />}
-      {view === 'favorites' && (
-      <FavoritesSection
-        token={token}
-        favorites={favorites}
-        error={sectionError}
-        onLogin={() => setView('account')}
-        onOpenProduct={(product) => {
-          setSelectedProduct(product);
-          setDetailQuantity(product.minOrderQty);
-          setView('product');
-        }}
-        onRemove={(productId) => void favorite(productId, true)}
-        onPageChange={setFavoritesPage}
-      />      )}
-      {view === 'messages' && (
-      <MessagesSection
-        token={token}
-        conversations={conversations}
-        conversationPage={conversationPage}
-        conversationId={conversationId}
-        messages={messages}
-        messagePage={messagePage}
-        messageBody={messageBody}
-        error={sectionError}
-        onLogin={() => setView('account')}
-        onRefresh={() => setRefresh((value) => value + 1)}
-        onConversationSelect={(id) => { setConversationId(id); setMessages(null); setMessagePage(1); }}
-        onConversationPageChange={setConversationPage}
-        onMessagePageChange={setMessagePage}
-        onMessageBodyChange={setMessageBody}
-        onSendMessage={(event) => void sendMessage(event)}
-      />      )}
+      {activeView === 'promo' && (
+        <section id="promo" className="section-block promo-block">
+          <div>
+            <p className="eyebrow">Offre spéciale</p>
+            <h3>Livraison gratuite dès 25 000 FCFA</h3>
+          </div>
+          <button type="button" className="secondary" onClick={() => goToSection('catalog')}>
+            Voir le catalogue
+          </button>
+        </section>
+      )}
+
+      {activeView !== 'home' && (
+        <div className="back-home-row">
+          <button type="button" className="secondary" onClick={() => goToSection('home')}>Retour à l’accueil</button>
+        </div>
+      )}
     </div>
   );
 }
