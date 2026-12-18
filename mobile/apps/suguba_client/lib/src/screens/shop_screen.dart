@@ -171,7 +171,7 @@ class _ShopBannerCarouselState extends State<ShopBannerCarousel> {
     super.didUpdateWidget(oldWidget);
     if (oldWidget.images.join('|') != widget.images.join('|')) {
       _index = 0;
-      _controller.jumpToPage(0);
+      if (_controller.hasClients) _controller.jumpToPage(0);
       _startAutoPlay();
     }
   }
