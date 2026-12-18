@@ -1385,3 +1385,66 @@ body { background: #f8f9f6; }
   min-width: 0;
   flex: none;
 }
+
+
+/* Bannière boutique : transition douce et commandes discrètes au survol. */
+.shop-cover-image .shop-cover-photo {
+  animation: shop-banner-enter 850ms cubic-bezier(.2,.7,.25,1) both;
+  will-change: opacity, transform;
+}
+@keyframes shop-banner-enter {
+  from { opacity: 0; transform: scale(1.035); }
+  to { opacity: 1; transform: scale(1); }
+}
+.shop-cover-image .shop-cover-shade {
+  opacity: .72;
+  transition: opacity 350ms ease;
+}
+.shop-cover-image:hover .shop-cover-shade {
+  opacity: 1;
+}
+.shop-cover-image .shop-cover-controls {
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(8px);
+  transition: opacity 220ms ease, transform 220ms ease, visibility 220ms ease;
+}
+.shop-cover-image:hover .shop-cover-controls,
+.shop-cover-image:focus-within .shop-cover-controls {
+  opacity: 1;
+  visibility: visible;
+  transform: translateY(0);
+}
+.shop-cover-controls > button {
+  box-shadow: 0 3px 12px rgba(0,0,0,.2);
+  backdrop-filter: blur(8px);
+  transition: background 180ms ease, transform 180ms ease;
+}
+.shop-cover-controls > button:hover {
+  background: rgba(15,35,27,.82);
+  transform: scale(1.08);
+}
+.shop-cover-controls > div button {
+  box-shadow: 0 1px 5px rgba(0,0,0,.25);
+  transition: width 220ms ease, background 220ms ease, transform 220ms ease;
+}
+.shop-cover-controls > div button:hover { transform: scale(1.2); }
+
+/* Sur écran tactile, les commandes restent visibles puisqu'il n'y a pas de survol. */
+@media (hover: none), (max-width: 760px) {
+  .shop-cover-image .shop-cover-controls {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-cover-image .shop-cover-photo,
+  .shop-cover-image .shop-cover-shade,
+  .shop-cover-image .shop-cover-controls,
+  .shop-cover-controls > button,
+  .shop-cover-controls > div button {
+    animation: none;
+    transition: none;
+  }
+}
