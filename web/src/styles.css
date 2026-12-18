@@ -1342,3 +1342,25 @@ body { background: #f8f9f6; }
   .shop-weekly-hours-public > div { font-size:.62rem; }
   .shop-cover-controls { inset:auto 9px 9px; }
 }
+
+
+/* Boutique publique : bannière réelle et planning hebdomadaire lisible */
+.shop-cover-image { position:relative; isolation:isolate; overflow:hidden; background:linear-gradient(115deg,#294d3d,#b18a4d 55%,#e7d5b3); }
+.shop-cover-photo { position:absolute; inset:0; z-index:0; display:block; width:100%; height:100%; object-fit:cover; object-position:center; }
+.shop-cover-shade { position:absolute; inset:0; z-index:1; pointer-events:none; background:linear-gradient(90deg,rgba(15,35,27,.38),rgba(15,35,27,.04)); }
+.shop-cover-controls { z-index:2; }
+.shop-weekly-hours-public { display:block; margin-top:16px; padding:14px; border:1px solid #e7ece7; border-radius:12px; background:#fbfdfb; color:#314f3d; }
+.shop-hours-heading { display:flex; align-items:baseline; justify-content:space-between; gap:12px; margin-bottom:10px; }
+.shop-hours-heading > strong { color:#244b38; font-size:.88rem; }
+.shop-hours-heading > span { color:#849187; font-size:.68rem; }
+.shop-hours-days { display:grid; grid-template-columns:repeat(7,minmax(0,1fr)); gap:7px; }
+.shop-hours-day { display:flex; min-width:0; min-height:58px; flex-direction:column; justify-content:center; gap:5px; padding:8px 6px; border:1px solid #e8eee8; border-radius:8px; background:#fff; text-align:center; }
+.shop-hours-day > span { color:#758277; font-size:.68rem; font-weight:700; }
+.shop-hours-day > strong { color:#28553e; font-size:.68rem; line-height:1.35; overflow-wrap:anywhere; }
+.shop-hours-day > strong.is-closed { color:#b45b50; }
+@media (max-width:900px) { .shop-hours-days { grid-template-columns:repeat(4,minmax(0,1fr)); } }
+@media (max-width:520px) {
+  .shop-hours-heading { align-items:flex-start; flex-direction:column; gap:2px; }
+  .shop-hours-days { grid-template-columns:repeat(2,minmax(0,1fr)); }
+  .shop-hours-day { min-height:52px; }
+}
