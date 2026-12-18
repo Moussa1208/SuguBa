@@ -1474,8 +1474,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function FormActions({ onCancel }: { onCancel: () => void }) {
-  return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn" disabled={uploadingBanners}>{uploadingBanners ? 'Téléversement…' : 'Enregistrer'}</button></div>;
+function FormActions({ onCancel, disabled = false, label = 'Enregistrer' }: { onCancel: () => void; disabled?: boolean; label?: string }) {
+  return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn" disabled={disabled}>{label}</button></div>;
 }
 
 function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
@@ -1615,7 +1615,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
         {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
       </>}
       {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
-      <FormActions onCancel={onCancel} />
+      <FormActions onCancel={onCancel} disabled={uploadingBanners} label={uploadingBanners ? 'Téléversement…' : 'Enregistrer'} />
     </form>
   );
 }
