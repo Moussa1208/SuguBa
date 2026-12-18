@@ -1519,7 +1519,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     setBannerError('');
     setUploadingBanners(true);
     try {
-      const uploaded = await uploadImages(bannerFiles);
+      const uploaded = await uploadImages(bannerFiles.slice(0, Math.max(0, 10 - bannerUrls.length)));
       const nextBannerUrls = [...bannerUrls, ...uploaded.map((image) => image.url)].slice(0, 10);
       const payload = {
         ...form,
@@ -1576,7 +1576,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
         <span className="field-label">Bannières de la boutique (10 maximum)</span>
         <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => {
           const selected = Array.from(event.target.files ?? []);
-          setBannerFiles((current) => [...current, ...selected].slice(0, Math.max(0, 10 - bannerUrls.length)));
+          setBannerFiles((current) => [...current, ...selected].slice(0, Math.max(0, 10 - bannerUrls.length - current.length)));
           event.currentTarget.value = '';
         }} />
         <div className="image-previews">
