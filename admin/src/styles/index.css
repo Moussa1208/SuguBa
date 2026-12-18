@@ -2052,3 +2052,58 @@ body{background:#f7f7fb;color:var(--suguba-ink)}
   overflow-wrap: anywhere;
   font-variant-numeric: tabular-nums;
 }
+
+
+/* Weekly shop opening hours: seven compact day cards laid out horizontally. */
+.shop-weekly-hours-editor {
+  display: grid;
+  grid-template-columns: repeat(7, minmax(142px, 1fr));
+  gap: 10px;
+  width: 100%;
+  overflow-x: auto;
+  padding: 2px 2px 10px;
+  scrollbar-width: thin;
+}
+.shop-hours-day {
+  display: flex;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 10px;
+  min-width: 142px;
+  padding: 12px;
+  border: 1px solid var(--sg-border, #e5e7eb);
+  border-radius: 12px;
+  background: var(--sg-surface, #fff);
+}
+.shop-hours-day > strong {
+  padding-bottom: 8px;
+  border-bottom: 1px solid var(--sg-border, #e5e7eb);
+  color: var(--sg-ink, #202820);
+  font-size: .82rem;
+}
+.shop-hours-day > label:not(.checkbox-field) {
+  display: grid;
+  gap: 5px;
+  min-width: 0;
+  color: var(--sg-muted, #68736b);
+  font-size: .7rem;
+  font-weight: 650;
+}
+.shop-hours-day input[type="time"] {
+  width: 100%;
+  min-width: 0;
+  padding: 7px 6px;
+  font-size: .78rem;
+}
+.shop-hours-day .checkbox-field {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  margin: 0;
+  font-size: .75rem;
+}
+@media (max-width: 760px) {
+  .shop-weekly-hours-editor {
+    grid-template-columns: repeat(7, minmax(142px, 1fr));
+  }
+}
