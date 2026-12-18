@@ -1578,3 +1578,30 @@ body { background: #f8f9f6; }
     transition: none;
   }
 }
+
+
+/* Bannière boutique : images nettes, sans commandes ni voile. */
+.shop-detail-page .shop-cover-controls,
+.shop-detail-page .shop-cover-shade {
+  display: none !important;
+}
+.shop-detail-page .shop-cover-photo {
+  filter: none !important;
+  backface-visibility: hidden;
+}
+.shop-detail-page .shop-cover-photo-outgoing {
+  z-index: 0;
+  animation: shop-banner-clean-out 1400ms ease-in-out both !important;
+}
+.shop-detail-page .shop-cover-photo-incoming {
+  z-index: 1;
+  animation: shop-banner-clean-in 1400ms ease-in-out both !important;
+}
+@keyframes shop-banner-clean-in {
+  from { opacity: 0; filter: none; transform: none; }
+  to { opacity: 1; filter: none; transform: none; }
+}
+@keyframes shop-banner-clean-out {
+  from { opacity: 1; filter: none; transform: none; }
+  to { opacity: 0; filter: none; transform: none; }
+}
