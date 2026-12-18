@@ -45,7 +45,7 @@ export default function App() {
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
     shopMinPrice, setShopMinPrice, shopMaxPrice, setShopMaxPrice,
     shopInStock, setShopInStock, shopMinRating, setShopMinRating, shopSort, setShopSort,
-    shopDetailLoading, shopDetailError, shopProductsLoading, shopProductsError, shopPage, setShopPage,
+    shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
   const [identifier, setIdentifier] = useState('');
@@ -290,8 +290,6 @@ export default function App() {
         shop={shopDetail}
         products={shopProducts}
         loading={shopDetailLoading}
-        productsLoading={shopProductsLoading}
-        productsError={shopProductsError}
         error={shopDetailError}
         followed={followedShops}
         categoryId={shopCategoryId}

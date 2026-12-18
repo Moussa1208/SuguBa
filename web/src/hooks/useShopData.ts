@@ -15,8 +15,6 @@ export function useShopData(view: View, selectedShopId: string) {
   const [shopMinRating, setShopMinRating] = useState<number | ''>('');
   const [shopSort, setShopSort] = useState('recommended');
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
-  const [shopProductsLoading, setShopProductsLoading] = useState(false);
-  const [shopProductsError, setShopProductsError] = useState('');
   const [shopDetailError, setShopDetailError] = useState('');
   const [shopPage, setShopPage] = useState(1);
   const [shopsRefresh, setShopsRefresh] = useState(0);
@@ -39,30 +37,17 @@ export function useShopData(view: View, selectedShopId: string) {
   useEffect(() => {
     if (view !== 'shop' || !selectedShopId) return;
     const controller = new AbortController();
-    setShopDetail(null);
     setShopDetailLoading(true);
     setShopDetailError('');
-    request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal })
-      .then(setShopDetail)
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
-    return () => controller.abort();
-  }, [view, selectedShopId]);
-
-  useEffect(() => {
-    if (view !== 'shop' || !selectedShopId) return;
-    const controller = new AbortController();
-    setShopProductsLoading(true);
-    setShopProductsError('');
-    const query = `/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20&sort=${shopSort}${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}${shopMinPrice > 0 ? `&minPrice=${shopMinPrice}` : ''}${shopMaxPrice !== '' ? `&maxPrice=${shopMaxPrice}` : ''}${shopInStock ? '&inStockOnly=true' : ''}${shopMinRating !== '' ? `&minRating=${shopMinRating}` : ''}`;
-    request<Page<Product>>(query, { signal: controller.signal })
-      .then(setShopProducts)
-      .catch((err: unknown) => {
-        if (!controller.signal.aborted) setShopProductsError(err instanceof Error ? err.message : 'Produits indisponibles.');
-      })
-      .finally(() => { if (!controller.signal.aborted) setShopProductsLoading(false); });
+    Promise.all([
+      request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
+      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20&sort=${shopSort}${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}${shopMinPrice > 0 ? `&minPrice=${shopMinPrice}` : ''}${shopMaxPrice !== '' ? `&maxPrice=${shopMaxPrice}` : ''}${shopInStock ? '&inStockOnly=true' : ''}${shopMinRating !== '' ? `&minRating=${shopMinRating}` : ''}`, { signal: controller.signal }),
+    ]).then(([shop, page]) => {
+      setShopDetail(shop);
+      setShopProducts(page);
+    }).catch((err: unknown) => {
+      if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
+    }).finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
     return () => controller.abort();
   }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch, shopMinPrice, shopMaxPrice, shopInStock, shopMinRating, shopSort]);
 
@@ -71,7 +56,7 @@ export function useShopData(view: View, selectedShopId: string) {
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
     shopMinPrice, setShopMinPrice, shopMaxPrice, setShopMaxPrice,
     shopInStock, setShopInStock, shopMinRating, setShopMinRating, shopSort, setShopSort,
-    shopDetailLoading, shopDetailError, shopProductsLoading, shopProductsError, shopPage, setShopPage,
+    shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   };
 }
