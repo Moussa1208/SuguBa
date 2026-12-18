@@ -36,6 +36,9 @@ const API_BASE_URL = (import.meta as ImportMeta & { env?: Record<string, string>
   ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
 
 function resolveShopMediaUrl(value: string): string {
+  // Some legacy records stored Markdown links instead of their raw href.
+  const markdownLink = value.trim().match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/i);
+  if (markdownLink) value = markdownLink[2];
   const rawUrl = value.trim();
   if (!rawUrl) return '';
   if (/^(data:|blob:)/i.test(rawUrl)) return rawUrl;
