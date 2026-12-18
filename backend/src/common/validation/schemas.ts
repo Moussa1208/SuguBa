@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
+const imageUrlSchema = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const markdownLink = value.trim().match(/^\\[(.*?)\\]\\((https?:\\/\\/.*?)\\)$/i);
+  return markdownLink ? markdownLink[2] : value;
+}, z.string().trim().url().max(500));
+
 export const objectIdSchema = z
   .string()
   .trim()
@@ -126,9 +132,9 @@ export const createShopSchema = z.object({
     .optional()
     .or(z.literal('')),
   description: z.string().trim().max(500).optional().or(z.literal('')),
-  logoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  logoUrl: imageUrlSchema.optional().or(z.literal('')),
   bannerUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
-  bannerUrls: z.array(z.string().trim().url().max(500)).max(10).optional(),
+  bannerUrls: z.array(imageUrlSchema).max(10).optional(),
   weeklyHours: z.record(z.string(), z.object({
     closed: z.boolean(),
     intervals: z.array(z.object({
@@ -261,7 +267,7 @@ export const createProductSchema = z.object({
     .max(120)
     .regex(/^[a-z0-9-]+$/i, 'Le slug ne peut contenir que des lettres, chiffres et tirets.'),
   variants: z.array(variantSchema).min(1, 'Au moins une variante est requise.'),
-  images: z.array(z.object({ url: z.string().trim().url().max(500), position: z.coerce.number().int().min(0).default(0) })).optional(),
+  images: z.array(z.object({ url: imageUrlSchema, position: z.coerce.number().int().min(0).default(0) })).optional(),
 });
 
 export const updateProductSchema = z.object({
