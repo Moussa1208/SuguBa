@@ -36,13 +36,24 @@ const API_BASE_URL = (import.meta as ImportMeta & { env?: Record<string, string>
   ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
 
 function resolveShopMediaUrl(value: string): string {
-  const url = value.trim();
-  if (!url) return '';
-  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  const rawUrl = value.trim();
+  if (!rawUrl) return '';
+  if (/^(data:|blob:)/i.test(rawUrl)) return rawUrl;
   try {
-    return new URL(url, `${new URL(API_BASE_URL).origin}/`).toString();
+    const apiOrigin = new URL(API_BASE_URL).origin;
+    const parsed = new URL(rawUrl, `${apiOrigin}/`);
+    // Older uploads may contain localhost from the API server environment.
+    // A visitor's browser must load them from the API host configured by the Web app.
+    if (['localhost', '127.0.0.1', '0.0.0.0'].includes(parsed.hostname)) {
+      const configuredApi = new URL(apiOrigin);
+      parsed.protocol = configuredApi.protocol;
+      parsed.host = configuredApi.host;
+    }
+    // Static files are served at /uploads, outside Nest's /api/v1 prefix.
+    parsed.pathname = parsed.pathname.replace(/^\/api\/v1(?=\/uploads\/)/, '');
+    return parsed.toString();
   } catch {
-    return url;
+    return rawUrl;
   }
 }
 
