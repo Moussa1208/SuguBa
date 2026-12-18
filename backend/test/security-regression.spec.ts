@@ -96,7 +96,7 @@ describe('security regressions', () => {
   it('lists only public shops with explicitly selected public fields', async () => {
     const prisma = {
       shop: {
-        findMany: jest.fn().mockResolvedValue([{ id: 'shop-1', name: 'Boutique' }]),
+        findMany: jest.fn().mockResolvedValue([{ id: 'shop-1', name: 'Boutique', bannerUrl: null, bannerUrls: [] }]),
         count: jest.fn().mockResolvedValue(1),
       },
     };
@@ -121,7 +121,7 @@ describe('security regressions', () => {
     });
     expect(query.skip).toBe(10);
     expect(prisma.shop.count).toHaveBeenCalledWith({ where: query.where });
-    expect(result).toEqual({ items: [{ id: 'shop-1', name: 'Boutique' }], total: 1, page: 2, pageSize: 10 });
+    expect(result).toEqual({ items: [{ id: 'shop-1', name: 'Boutique', bannerUrl: null, bannerUrls: [] }], total: 1, page: 2, pageSize: 10 });
   });
 
   it('only exposes public shop details and filters storefront products by shop', async () => {
