@@ -26,6 +26,26 @@ type Props = {
   onAddToCart: (product: Product, variant: Variant) => void;
 };
 
+
+const SHOP_DAYS = [
+  ['monday', 'Lun'], ['tuesday', 'Mar'], ['wednesday', 'Mer'],
+  ['thursday', 'Jeu'], ['friday', 'Ven'], ['saturday', 'Sam'], ['sunday', 'Dim'],
+] as const;
+
+const API_BASE_URL = (import.meta as ImportMeta & { env?: Record<string, string> }).env
+  ?.VITE_API_BASE_URL ?? 'http://localhost:3000/api/v1';
+
+function resolveShopMediaUrl(value: string): string {
+  const url = value.trim();
+  if (!url) return '';
+  if (/^(https?:|data:|blob:)/i.test(url)) return url;
+  try {
+    return new URL(url, `${new URL(API_BASE_URL).origin}/`).toString();
+  } catch {
+    return url;
+  }
+}
+
 const productPrice = (product: Product) => {
   const prices = product.variants.map((variant) => Number(variant.price)).filter(Number.isFinite);
   return prices.length ? Math.min(...prices) : 0;
@@ -42,7 +62,7 @@ export default function ShopDetailSection({
   const [minimumRating, setMinimumRating] = useState(0);
   const [sortOrder, setSortOrder] = useState('server');
   const [activeTab, setActiveTab] = useState('all');
-  const bannerImages = shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : [];
+  const bannerImages = (shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : []).map(resolveShopMediaUrl).filter(Boolean);
   const [activeBanner, setActiveBanner] = useState(0);
   useEffect(() => {
     setActiveBanner(0);
@@ -80,7 +100,9 @@ export default function ShopDetailSection({
       {!loading && !error && shop && products && (
         <>
           <section className="shop-cover" aria-label={`Présentation de ${shop.name}`}>
-            <div className="shop-cover-image" style={bannerImages.length ? { backgroundImage: `linear-gradient(90deg,rgba(15,35,27,.58),rgba(15,35,27,.08)),url("${bannerImages[activeBanner]}")` } : undefined}>
+            <div className={`shop-cover-image${bannerImages.length ? ' has-banner' : ''}`}>
+              {bannerImages.length > 0 && <img className="shop-cover-photo" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {bannerImages.length > 0 && <div className="shop-cover-shade" aria-hidden="true" />}
               {bannerImages.length > 1 && <div className="shop-cover-controls" aria-label="Défilement des bannières">
                 <button type="button" aria-label="Bannière précédente" onClick={() => setActiveBanner((current) => (current - 1 + bannerImages.length) % bannerImages.length)}>‹</button>
                 <div>{bannerImages.map((url, index) => <button key={url + index} type="button" aria-label={`Afficher la bannière ${index + 1}`} aria-current={activeBanner === index} className={activeBanner === index ? 'active' : ''} onClick={() => setActiveBanner(index)} />)}</div>
@@ -91,15 +113,30 @@ export default function ShopDetailSection({
               <img className="shop-cover-logo" src={shop.logoUrl || marketImages.textile} alt={`Logo ${shop.name}`} />
               <div className="shop-profile-info">
                 <h1>{shop.name} {shop.isVerified && <span className="shop-verified">● Boutique vérifiée</span>}</h1>
-                <div className="shop-profile-tags"><span>{shop.region}</span><span>{shop.neighborhood}</span><span>{shop.openingHours || 'Horaires à confirmer'}</span></div>
+                <div className="shop-profile-tags"><span>{shop.region}</span><span>{shop.neighborhood}</span></div>
                 <p>{shop.description || 'Découvrez les produits proposés par cette boutique locale.'}</p>
-                {shop.weeklyHours && <div className="shop-weekly-hours-public">
-                  <strong>Horaires d’ouverture</strong>
-                  {Object.entries(shop.weeklyHours).map(([day, hours]) => <div key={day}>
-                    <span>{({ monday: 'Lundi', tuesday: 'Mardi', wednesday: 'Mercredi', thursday: 'Jeudi', friday: 'Vendredi', saturday: 'Samedi', sunday: 'Dimanche' } as Record<string, string>)[day] ?? day}</span>
-                    <span>{hours.closed ? 'Fermé' : hours.intervals.map((interval) => `${interval.open} – ${interval.close}`).join(' / ')}</span>
-                  </div>)}
-                </div>}
+                <section className="shop-weekly-hours-public" aria-label="Horaires d’ouverture">
+                  <div className="shop-hours-heading">
+                    <strong>Horaires d’ouverture</strong>
+                    <span>Selon le planning du vendeur</span>
+                  </div>
+                  <div className="shop-hours-days">
+                    {SHOP_DAYS.map(([key, label]) => {
+                      const hours = shop.weeklyHours?.[key];
+                      const schedule = !hours
+                        ? 'Non défini'
+                        : hours.closed
+                          ? 'Fermé'
+                          : hours.intervals?.length
+                            ? hours.intervals.map((interval) => `${interval.open}–${interval.close}`).join(' · ')
+                            : 'Non défini';
+                      return <div className="shop-hours-day" key={key}>
+                        <span>{label}</span>
+                        <strong className={hours?.closed ? 'is-closed' : ''}>{schedule}</strong>
+                      </div>;
+                    })}
+                  </div>
+                </section>
               </div>
               <div className="shop-banner-actions">
                 <button type="button" className="shop-follow-button" onClick={() => onFollow(shop.id)}>{followed.has(shop.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
@@ -187,7 +224,7 @@ export default function ShopDetailSection({
             <div className="shop-information-heading"><div><span>DÉCOUVRIR</span><h2>À propos de {shop.name}</h2></div></div>
             <p>{shop.description || 'Le vendeur n’a pas encore ajouté de présentation.'}</p>
             {shop.returnPolicy && <div className="shop-policy"><strong>Politique de retour</strong><p>{shop.returnPolicy}</p></div>}
-            <div className="shop-about-meta"><span><strong>Localisation</strong>{[shop.neighborhood, shop.region].filter(Boolean).join(', ') || 'Non renseignée'}</span><span><strong>Horaires</strong>{shop.openingHours || 'À confirmer auprès du vendeur'}</span><span><strong>Livraison</strong>{shop.deliveryFee != null ? `${money(shop.deliveryFee)} de frais` : 'À confirmer auprès du vendeur'}</span></div>
+            <div className="shop-about-meta"><span><strong>Localisation</strong>{[shop.neighborhood, shop.region].filter(Boolean).join(', ') || 'Non renseignée'}</span><span><strong>Horaires</strong>{shop.weeklyHours ? 'Voir le planning hebdomadaire' : 'Non renseignés'}</span><span><strong>Livraison</strong>{shop.deliveryFee != null ? `${money(shop.deliveryFee)} de frais` : 'À confirmer auprès du vendeur'}</span></div>
           </section>}
           {activeTab === 'contact' && <section className="shop-information-section" id="shop-contact">
             <div className="shop-information-heading"><div><span>ÉCHANGER AVEC LE VENDEUR</span><h2>Contact</h2></div></div>
