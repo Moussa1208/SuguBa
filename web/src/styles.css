@@ -1142,7 +1142,7 @@ body { background: #f8f9f6; }
 
 /* Boutique — bannière de couverture et panneau de filtres détaillé */
 .shop-cover { position:relative; margin:0 0 72px; }
-.shop-cover-image { height:190px; overflow:hidden; border-radius:9px; background:linear-gradient(115deg,#294d3d,#b18a4d 55%,#e7d5b3); background-position:center; background-size:cover; }
+.shop-cover-image { position:relative; isolation:isolate; height:190px; overflow:hidden; border-radius:9px; background:linear-gradient(115deg,#294d3d,#b18a4d 55%,#e7d5b3); background-position:center; background-size:cover; }
 .shop-profile-card { position:relative; display:grid; grid-template-columns:78px minmax(0,1fr) auto; align-items:center; gap:17px; width:calc(100% - 64px); min-height:112px; margin:-48px auto 0; padding:15px 20px; border:1px solid #e5e9e3; border-radius:10px; background:#fff; box-shadow:0 9px 28px rgba(25,45,34,.12); }
 .shop-cover-logo { width:76px; height:76px; padding:4px; border:1px solid #e5e9e3; border-radius:50%; background:#fff; object-fit:cover; }
 .shop-profile-info { min-width:0; }
