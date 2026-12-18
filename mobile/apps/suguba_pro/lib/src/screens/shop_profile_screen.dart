@@ -162,6 +162,8 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       }
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _saving = false);
     }
