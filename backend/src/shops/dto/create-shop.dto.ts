@@ -54,7 +54,7 @@ export class CreateShopDto {
   @IsOptional()
   @IsArray()
   @ArrayMaxSize(10)
-  @IsUrl({}, { each: true })
+  @IsUrl({ protocols: ['http', 'https'], require_protocol: true, require_tld: false }, { each: true })
   bannerUrls?: string[];
 
   @IsOptional()
