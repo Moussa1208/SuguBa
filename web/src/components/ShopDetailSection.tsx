@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import './ShopDetailSection.css';
 import type { Product, Page, Shop, View, Variant } from '../types/marketplace';
 import { money } from '../utils/marketplace';
 import { marketImages } from '../constants/marketplace';
@@ -9,6 +10,8 @@ type Props = {
   shop: Shop | null;
   products: Page<Product> | null;
   loading: boolean;
+  productsLoading: boolean;
+  productsError: string;
   error: string;
   followed: Set<string>;
   categoryId: string;
@@ -37,7 +40,7 @@ type Props = {
 type ShopTab = 'all' | 'new' | 'promotions' | 'best' | 'reviews' | 'about';
 
 export default function ShopDetailSection({
-  view, shop, products, loading, error, followed, categoryId, search,
+  view, shop, products, loading, productsLoading, productsError, error, followed, categoryId, search,
   minPrice, maxPrice, inStockOnly, minRating, sort,
   onHome, onShops, onFollow, onContact, onCategoryChange, onSearchChange,
   onMinPriceChange, onMaxPriceChange, onInStockChange, onMinRatingChange,
@@ -72,9 +75,9 @@ export default function ShopDetailSection({
         <button type="button" onClick={onShops}>Boutiques</button><span>›</span>
         <strong>{shop?.name || 'Boutique'}</strong>
       </div>
-      {loading && <p>Chargement de la boutique…</p>}
+      {loading && !shop && <p>Chargement de la boutique…</p>}
       {error && <p className="error" role="alert">{error}</p>}
-      {!loading && !error && shop && products && (
+      {shop && !error && (
         <>
           <section className="shop-cover-banner" style={shop.bannerUrl ? { backgroundImage: `linear-gradient(90deg,rgba(255,255,255,.94),rgba(255,255,255,.78)),url("${shop.bannerUrl}")`, backgroundSize: 'cover', backgroundPosition: 'center' } : undefined}>
             <img className="shop-cover-logo" src={shop.logoUrl || marketImages.textile} alt={`Logo ${shop.name}`} />
@@ -90,7 +93,7 @@ export default function ShopDetailSection({
             </div>
           </section>
           <div className="shop-stats">
-            <span><b>{shop._count?.products ?? products.total}</b> Produits</span>
+            <span><b>{shop._count?.products ?? products?.total ?? 0}</b> Produits</span>
             <span><b>{rating !== null && rating !== undefined ? `${rating.toFixed(1)}/5` : '—'}</b> Évaluation</span>
             <span><b>{shop._count?.followers ?? 0}</b> Abonnés</span>
             <span><b>{shop.shop_categories?.length ?? 0}</b> Catégories</span>
@@ -129,7 +132,7 @@ export default function ShopDetailSection({
             <div className="shop-content-grid">
               <aside className="shop-filters">
                 <h3>Catégories de la boutique</h3>
-                <label><input type="radio" name="shop-category" checked={!categoryId} onChange={() => onCategoryChange('')} />Tout<span>{shop._count?.products ?? products.total}</span></label>
+                <label><input type="radio" name="shop-category" checked={!categoryId} onChange={() => onCategoryChange('')} />Tout<span>{shop._count?.products ?? products?.total ?? 0}</span></label>
                 {shop.shop_categories?.map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={categoryId === category.id} onChange={() => onCategoryChange(category.id)} />{category.name}<span>{category._count.products}</span></label>)}
                 <hr />
                 <h3>Filtres</h3>
@@ -148,19 +151,24 @@ export default function ShopDetailSection({
                 <p>{shop.openingHours || 'Horaires à confirmer avec la boutique.'}</p>
                 <p>{shop.returnPolicy || 'Politique de retour à confirmer avec le vendeur.'}</p>
               </aside>
-              <section className="shop-products-panel">
+              <section className="shop-products-panel" aria-busy={productsLoading}>
+                {productsLoading && <p className="shop-products-status" role="status">Mise à jour des produits…</p>}
+                {productsError && <p className="error" role="alert">{productsError}</p>}
+                {!products && productsLoading && <p>Chargement des produits…</p>}
+                {!products && !productsLoading && <p>Aucun produit disponible.</p>}
+                {products && <>
                 {tab === 'promotions' && promotions.length > 0 && <div className="selection-banner">{promotions.map((promotion) => <span key={promotion.id}>{promotion.name} · {promotion.discountType === 'PERCENTAGE' ? `-${promotion.discountValue}%` : `-${money(promotion.discountValue)}`} </span>)}</div>}
                 <div className="shop-products-head">
-                  <h2>{tab === 'new' ? 'Nouveautés' : tab === 'best' ? 'Meilleures ventes' : tab === 'promotions' ? 'Promotions' : 'Tous les produits'} <span>({products.total})</span></h2>
+                  <h2>{tab === 'new' ? 'Nouveautés' : tab === 'best' ? 'Meilleures ventes' : tab === 'promotions' ? 'Promotions' : 'Tous les produits'} <span>({products?.total ?? 0})</span></h2>
                   <div>
                     <label>Trier par : <select value={sort} onChange={(event) => onSortChange(event.target.value)}><option value="recommended">Les plus populaires</option><option value="newest">Les plus récents</option><option value="best_selling">Meilleures ventes</option><option value="promotions">En promotion</option><option value="price_asc">Prix croissant</option><option value="price_desc">Prix décroissant</option></select></label>
                     <label className="shop-product-search">⌕<input placeholder="Rechercher un article…" value={search} onChange={(event) => onSearchChange(event.target.value)} /></label>
                   </div>
                 </div>
                 {promotions.length > 0 && tab !== 'promotions' && <div className="selection-banner">{promotions[0].name} · Offre active jusqu'au {new Date(promotions[0].endsAt).toLocaleDateString('fr-FR')}</div>}
-                {products.items.length === 0 && <p>Aucun produit disponible pour ces critères.</p>}
+                {products?.items.length === 0 && <p>Aucun produit disponible pour ces critères.</p>}
                 <div className="shop-catalog-grid">
-                  {products.items.map((product) => {
+                  {(products?.items ?? []).map((product) => {
                     const available = product.variants.filter((variant) => variant.stockQty >= product.minOrderQty);
                     const variant = available[0] ?? product.variants[0];
                     return (
@@ -179,7 +187,8 @@ export default function ShopDetailSection({
                     );
                   })}
                 </div>
-                <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={onPageChange} />
+                {products && <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={onPageChange} />}
+                </>}
               </section>
             </div>
           )}
