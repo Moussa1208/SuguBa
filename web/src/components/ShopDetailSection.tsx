@@ -13,6 +13,8 @@ type Props = {
   followed: Set<string>;
   categoryId: string;
   search: string;
+  productSort: string;
+  onProductSortChange: (sort: string) => void;
   onHome: () => void;
   onShops: () => void;
   onFollow: (shopId: string) => void;
@@ -30,7 +32,7 @@ const productPrice = (product: Product) => {
 };
 
 export default function ShopDetailSection({
-  view, shop, products, loading, error, followed, categoryId, search,
+  view, shop, products, loading, error, followed, categoryId, search, productSort, onProductSortChange,
   onHome, onShops, onFollow, onContact, onCategoryChange, onSearchChange,
   onPageChange, onOpenProduct, onAddToCart,
 }: Props) {
@@ -38,7 +40,8 @@ export default function ShopDetailSection({
   const [maximumPrice, setMaximumPrice] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [minimumRating, setMinimumRating] = useState(0);
-  const [sortOrder, setSortOrder] = useState('popular');
+  const [sortOrder, setSortOrder] = useState('server');
+  const [activeTab, setActiveTab] = useState('all');
 
   const visibleProducts = useMemo(() => {
     if (!products) return [];
@@ -51,6 +54,7 @@ export default function ShopDetailSection({
       return aboveMinimum && belowMaximum && (!inStockOnly || available) && rating >= minimumRating;
     });
     return [...filtered].sort((a, b) => {
+      if (sortOrder === 'server') return 0;
       if (sortOrder === 'price-asc') return productPrice(a) - productPrice(b);
       if (sortOrder === 'price-desc') return productPrice(b) - productPrice(a);
       if (sortOrder === 'rating') return (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0);
@@ -88,6 +92,15 @@ export default function ShopDetailSection({
               </div>
             </div>
           </section>
+          <nav className="shop-section-nav" aria-label="Navigation de la boutique">
+            <button type="button" className={activeTab === 'all' ? 'active' : ''} onClick={() => { setActiveTab('all'); onProductSortChange('recommended'); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Tous les produits</button>
+            <button type="button" className={activeTab === 'new' ? 'active' : ''} onClick={() => { setActiveTab('new'); onProductSortChange('newest'); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Nouveautés</button>
+            <button type="button" className={activeTab === 'promotions' ? 'active' : ''} onClick={() => { setActiveTab('promotions'); onProductSortChange('promotions'); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Promotions</button>
+            <button type="button" className={activeTab === 'best' ? 'active' : ''} onClick={() => { setActiveTab('best'); onProductSortChange('best_selling'); document.getElementById('shop-products')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Meilleures ventes</button>
+            <button type="button" className={activeTab === 'reviews' ? 'active' : ''} onClick={() => { setActiveTab('reviews'); document.getElementById('shop-reviews')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Avis clients</button>
+            <button type="button" className={activeTab === 'about' ? 'active' : ''} onClick={() => { setActiveTab('about'); document.getElementById('shop-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>À propos</button>
+            <button type="button" className={activeTab === 'contact' ? 'active' : ''} onClick={() => { setActiveTab('contact'); document.getElementById('shop-contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Contact</button>
+          </nav>
           <div className="shop-content-grid">
             <aside className="shop-filters" aria-label="Filtres des produits">
               <div className="shop-filter-heading"><h3>Catégories de la boutique</h3><button type="button" onClick={() => onCategoryChange('')}>Réinitialiser</button></div>
@@ -109,12 +122,13 @@ export default function ShopDetailSection({
               {minimumRating > 0 && <button className="shop-clear-rating" type="button" onClick={() => setMinimumRating(0)}>Effacer l’évaluation</button>}
               <div className="shop-filter-note"><strong>Un achat en toute confiance</strong><p>Consultez les informations du vendeur et la disponibilité avant de commander.</p></div>
             </aside>
-            <section className="shop-products-panel">
+            <section className="shop-products-panel" id="shop-products">
               <div className="shop-products-head">
                 <h2>Tous les produits <span>({visibleProducts.length} sur {products.total})</span></h2>
                 <div className="shop-products-tools">
                   <label className="shop-sort-label">Trier par
                     <select value={sortOrder} onChange={(event) => setSortOrder(event.target.value)}>
+                      <option value="server">Ordre de la rubrique</option>
                       <option value="popular">Les plus populaires</option>
                       <option value="price-asc">Prix croissant</option>
                       <option value="price-desc">Prix décroissant</option>
@@ -142,6 +156,20 @@ export default function ShopDetailSection({
               <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={onPageChange} />
             </section>
           </div>
+          <section className="shop-information-section" id="shop-reviews">
+            <div className="shop-information-heading"><div><span>LA COMMUNAUTÉ</span><h2>Avis clients</h2></div><strong>{shop.ratingAverage != null ? `★ ${shop.ratingAverage.toFixed(1)} / 5` : 'Pas encore notée'} <small>({shop.ratingCount ?? 0} avis)</small></strong></div>
+            {shop.reviews?.length ? <div className="shop-reviews-list">{shop.reviews.map((review) => <article className="shop-review-card" key={review.id}><div><strong>{review.user.name}</strong><span>{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</span></div><small>À propos de : {review.product.name} · {new Date(review.updatedAt).toLocaleDateString('fr-FR')}</small><p>{review.comment || 'Aucun commentaire.'}</p></article>)}</div> : <p className="shop-information-empty">Cette boutique n’a pas encore reçu d’avis clients.</p>}
+          </section>
+          <section className="shop-information-section" id="shop-about">
+            <div className="shop-information-heading"><div><span>DÉCOUVRIR</span><h2>À propos de {shop.name}</h2></div></div>
+            <p>{shop.description || 'Le vendeur n’a pas encore ajouté de présentation.'}</p>
+            {shop.returnPolicy && <div className="shop-policy"><strong>Politique de retour</strong><p>{shop.returnPolicy}</p></div>}
+            <div className="shop-about-meta"><span><strong>Localisation</strong>{[shop.neighborhood, shop.region].filter(Boolean).join(', ') || 'Non renseignée'}</span><span><strong>Horaires</strong>{shop.openingHours || 'À confirmer auprès du vendeur'}</span><span><strong>Livraison</strong>{shop.deliveryFee != null ? `${money(shop.deliveryFee)} de frais` : 'À confirmer auprès du vendeur'}</span></div>
+          </section>
+          <section className="shop-information-section" id="shop-contact">
+            <div className="shop-information-heading"><div><span>ÉCHANGER AVEC LE VENDEUR</span><h2>Contact</h2></div></div>
+            <div className="shop-contact-details"><span><strong>Téléphone</strong>{shop.shopPhone || 'Non renseigné'}</span><span><strong>WhatsApp</strong>{shop.whatsappPhone || 'Non renseigné'}</span><button type="button" className="shop-contact-button" onClick={() => onContact(shop.id)}>Discuter avec le vendeur</button></div>
+          </section>
         </>
       )}
     </main>

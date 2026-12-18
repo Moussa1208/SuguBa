@@ -9,6 +9,7 @@ export function useShopData(view: View, selectedShopId: string) {
   const [shopProductsPage, setShopProductsPage] = useState(1);
   const [shopProductSearch, setShopProductSearch] = useState('');
   const [shopCategoryId, setShopCategoryId] = useState('');
+  const [shopProductSort, setShopProductSort] = useState('recommended');
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
   const [shopDetailError, setShopDetailError] = useState('');
   const [shopPage, setShopPage] = useState(1);
@@ -58,16 +59,18 @@ export function useShopData(view: View, selectedShopId: string) {
       params.set(isShopCategory ? 'shopCategoryId' : 'categoryId', shopCategoryId);
     }
     if (shopProductSearch.trim()) params.set('q', shopProductSearch.trim());
+    params.set('sort', shopProductSort);
 
     request<Page<Product>>(`/catalog/products?${params.toString()}`, { signal: controller.signal })
       .then(setShopProducts)
       .catch(() => undefined);
     return () => controller.abort();
-  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch, shopDetail?.shop_categories]);
+  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch, shopProductSort, shopDetail?.shop_categories]);
 
   return {
     shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopProductSort, setShopProductSort,
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   };

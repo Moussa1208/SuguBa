@@ -43,6 +43,7 @@ export default function App() {
   const {
     shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopProductSort, setShopProductSort,
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
@@ -292,6 +293,8 @@ export default function App() {
         followed={followedShops}
         categoryId={shopCategoryId}
         search={shopProductSearch}
+        productSort={shopProductSort}
+        onProductSortChange={(sort) => { setShopProductSort(sort); setShopProductsPage(1); }}
         onHome={() => setView('home')}
         onShops={() => setView('shops')}
         onFollow={(shopId) => void followShop(shopId)}
