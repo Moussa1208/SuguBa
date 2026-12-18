@@ -22,6 +22,8 @@ function normalizeImagePayload(value: unknown, parentKey = ''): unknown {
   if (!value || typeof value !== 'object' || value instanceof Date || Buffer.isBuffer(value)) {
     return value;
   }
+  const prototype = Object.getPrototypeOf(value);
+  if (prototype !== Object.prototype && prototype !== null) return value;
 
   const entries = Object.entries(value as Record<string, unknown>);
   return Object.fromEntries(entries.map(([key, child]) => {
