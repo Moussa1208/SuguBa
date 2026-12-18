@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { Product, Page, Shop, View, Variant } from '../types/marketplace';
 import { money } from '../utils/marketplace';
 import { marketImages } from '../constants/marketplace';
@@ -42,6 +42,14 @@ export default function ShopDetailSection({
   const [minimumRating, setMinimumRating] = useState(0);
   const [sortOrder, setSortOrder] = useState('server');
   const [activeTab, setActiveTab] = useState('all');
+  const bannerImages = shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : [];
+  const [activeBanner, setActiveBanner] = useState(0);
+  useEffect(() => {
+    setActiveBanner(0);
+    if (bannerImages.length < 2) return;
+    const timer = window.setInterval(() => setActiveBanner((current) => (current + 1) % bannerImages.length), 5000);
+    return () => window.clearInterval(timer);
+  }, [shop?.id, bannerImages.length]);
 
   const visibleProducts = useMemo(() => {
     if (!products) return [];
@@ -72,7 +80,13 @@ export default function ShopDetailSection({
       {!loading && !error && shop && products && (
         <>
           <section className="shop-cover" aria-label={`Présentation de ${shop.name}`}>
-            <div className="shop-cover-image" style={shop.bannerUrl ? { backgroundImage: `linear-gradient(90deg,rgba(15,35,27,.58),rgba(15,35,27,.08)),url("${shop.bannerUrl}")` } : undefined} />
+            <div className="shop-cover-image" style={bannerImages.length ? { backgroundImage: `linear-gradient(90deg,rgba(15,35,27,.58),rgba(15,35,27,.08)),url("${bannerImages[activeBanner]}")` } : undefined}>
+              {bannerImages.length > 1 && <div className="shop-cover-controls" aria-label="Défilement des bannières">
+                <button type="button" aria-label="Bannière précédente" onClick={() => setActiveBanner((current) => (current - 1 + bannerImages.length) % bannerImages.length)}>‹</button>
+                <div>{bannerImages.map((url, index) => <button key={url + index} type="button" aria-label={`Afficher la bannière ${index + 1}`} aria-current={activeBanner === index} className={activeBanner === index ? 'active' : ''} onClick={() => setActiveBanner(index)} />)}</div>
+                <button type="button" aria-label="Bannière suivante" onClick={() => setActiveBanner((current) => (current + 1) % bannerImages.length)}>›</button>
+              </div>}
+            </div>
             <div className="shop-profile-card">
               <img className="shop-cover-logo" src={shop.logoUrl || marketImages.textile} alt={`Logo ${shop.name}`} />
               <div className="shop-profile-info">
