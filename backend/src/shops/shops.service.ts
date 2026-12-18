@@ -306,7 +306,7 @@ export class ShopsService {
       slug: dto.slug,
       description: dto.description,
       logoUrl: dto.logoUrl,
-      bannerUrl: dto.bannerUrl,
+      bannerUrl: dto.bannerUrls !== undefined ? (dto.bannerUrls[0] ?? null) : dto.bannerUrl,
       bannerUrls: dto.bannerUrls,
       weeklyHours: dto.weeklyHours as Prisma.InputJsonValue | undefined,
       sellerType: dto.sellerType,
