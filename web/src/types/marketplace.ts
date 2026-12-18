@@ -38,6 +38,8 @@ export type Shop = {
   ratingCount?: number;
   reviews?: Array<{ id: string; rating: number; comment: string | null; updatedAt: string; user: { name: string }; product: { name: string } }>;
   bannerUrl?: string | null;
+  bannerUrls?: string[];
+  weeklyHours?: Record<string, { closed: boolean; intervals: Array<{ open: string; close: string }> }> | null;
   _count?: { products: number; followers: number };
   shop_categories?: Array<{ id: string; name: string; slug: string; parentId: string | null; _count: { products: number } }>;
 };
