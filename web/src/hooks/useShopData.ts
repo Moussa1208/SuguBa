@@ -36,7 +36,7 @@ export function useShopData(view: View, selectedShopId: string) {
     setShopDetailError('');
     Promise.all([
       request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
-      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
+      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `${shopDetail?.shop_categories?.some((category) => category.id === shopCategoryId) ? 'shopCategoryId' : 'categoryId'}=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
     ]).then(([shop, page]) => {
       setShopDetail(shop);
       setShopProducts(page);

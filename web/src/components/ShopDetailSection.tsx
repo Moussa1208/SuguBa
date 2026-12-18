@@ -34,6 +34,8 @@ export default function ShopDetailSection({
   onHome, onShops, onFollow, onContact, onCategoryChange, onSearchChange,
   onPageChange, onOpenProduct, onAddToCart,
 }: Props) {
+  const [minimumPrice, setMinimumPrice] = useState('');
+  const [maximumPrice, setMaximumPrice] = useState('');
   const [inStockOnly, setInStockOnly] = useState(false);
   const [minimumRating, setMinimumRating] = useState(0);
   const [sortOrder, setSortOrder] = useState('popular');
@@ -41,9 +43,12 @@ export default function ShopDetailSection({
   const visibleProducts = useMemo(() => {
     if (!products) return [];
     const filtered = products.items.filter((product) => {
+      const price = productPrice(product);
       const available = product.variants.some((variant) => variant.stockQty > 0);
       const rating = product.ratingAverage ?? 0;
-      return (!inStockOnly || available) && rating >= minimumRating;
+      const aboveMinimum = minimumPrice === '' || price >= Number(minimumPrice);
+      const belowMaximum = maximumPrice === '' || price <= Number(maximumPrice);
+      return aboveMinimum && belowMaximum && (!inStockOnly || available) && rating >= minimumRating;
     });
     return [...filtered].sort((a, b) => {
       if (sortOrder === 'price-asc') return productPrice(a) - productPrice(b);
@@ -51,7 +56,7 @@ export default function ShopDetailSection({
       if (sortOrder === 'rating') return (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0);
       return b.ratingCount - a.ratingCount;
     });
-  }, [products, inStockOnly, minimumRating, sortOrder]);
+  }, [products, minimumPrice, maximumPrice, inStockOnly, minimumRating, sortOrder]);
 
   if (view !== 'shop') return null;
 
@@ -75,21 +80,27 @@ export default function ShopDetailSection({
                 <button type="button" className="shop-follow-button" onClick={() => onFollow(shop.id)}>{followed.has(shop.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
                 <button type="button" className="shop-contact-button" onClick={() => onContact(shop.id)}>Discuter avec le vendeur</button>
               </div>
+              <div className="shop-stats">
+                <span><b>{shop._count?.products ?? products.total}</b> Produits</span>
+                <span><b>{shop._count?.followers ?? 0}</b> Abonnés</span>
+                <span><b>{shop.shop_categories?.length ?? 0}</b> Catégories</span>
+                <span><b>{shop.isVerified ? 'Vérifiée' : 'Active'}</b> Boutique</span>
+              </div>
             </div>
           </section>
-          <div className="shop-stats">
-            <span><b>{shop._count?.products ?? products.total}</b> Produits</span>
-            <span><b>{shop._count?.followers ?? 0}</b> Abonnés</span>
-            <span><b>{shop.shop_categories?.length ?? 0}</b> Catégories</span>
-            <span><b>{shop.isVerified ? 'Vérifiée' : 'Active'}</b> Boutique</span>
-          </div>
           <div className="shop-content-grid">
             <aside className="shop-filters" aria-label="Filtres des produits">
               <div className="shop-filter-heading"><h3>Catégories de la boutique</h3><button type="button" onClick={() => onCategoryChange('')}>Réinitialiser</button></div>
               <label><input type="radio" name="shop-category" checked={!categoryId} onChange={() => onCategoryChange('')} /> <span className="shop-filter-name">Tout</span><small>{shop._count?.products ?? products.total}</small></label>
-              {shop.shop_categories?.map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={categoryId === category.id} onChange={() => onCategoryChange(category.id)} /><span className="shop-filter-name">{category.name}</span><small>{category._count.products}</small></label>)}
+              {(shop.shop_categories?.length ? shop.shop_categories.map((category) => ({ id: category.id, name: category.name, count: category._count.products })) : Array.from(new Map(products.items.flatMap((product) => product.category ? [[product.category.id, { id: product.category.id, name: product.category.name, count: products.items.filter((item) => item.category?.id === product.category?.id).length }]] : [])).values())).map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={categoryId === category.id} onChange={() => onCategoryChange(category.id)} /><span className="shop-filter-name">{category.name}</span><small>{category.count}</small></label>)}
               <hr />
               <h3>Filtres</h3>
+              <div className="shop-price-fields">
+                <label>Prix minimum (FCFA)<input type="number" min="0" step="1" inputMode="numeric" placeholder="Min" value={minimumPrice} onChange={(event) => setMinimumPrice(event.target.value)} /></label>
+                <label>Prix maximum (FCFA)<input type="number" min="0" step="1" inputMode="numeric" placeholder="Max" value={maximumPrice} onChange={(event) => setMaximumPrice(event.target.value)} /></label>
+                {(minimumPrice !== '' || maximumPrice !== '') && <button type="button" className="shop-clear-rating" onClick={() => { setMinimumPrice(''); setMaximumPrice(''); }}>Effacer le prix</button>}
+              </div>
+              <hr />
               <h3>Disponibilité</h3>
               <label className="shop-filter-option"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /><span className="shop-filter-name">En stock</span></label>
               <hr />
