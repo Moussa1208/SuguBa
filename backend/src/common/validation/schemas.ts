@@ -381,7 +381,7 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(2).max(100),
   role: z.nativeEnum(Role),
   status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).default('PENDING'),
-  photoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  photoUrl: imageUrlSchema.optional().or(z.literal('')),
 });
 
 export const updateUserSchema = z.object({
