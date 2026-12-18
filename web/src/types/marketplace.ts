@@ -33,7 +33,12 @@ export type Shop = {
   whatsappPhone?: string | null;
   openingHours?: string | null;
   returnPolicy?: string | null;
+  deliveryFee?: number;
   bannerUrl?: string | null;
+  ratingAverage?: number | null;
+  ratingCount?: number;
+  reviews?: Array<{ id: string; rating: number; comment: string | null; updatedAt: string; user?: { name: string }; product?: { name: string } }>;
+  promotions?: Array<{ id: string; name: string; description: string | null; discountType: string; discountValue: number; productIds: string[]; startsAt: string; endsAt: string }>;
   _count?: { products: number; followers: number };
   shop_categories?: Array<{ id: string; name: string; slug: string; parentId: string | null; _count: { products: number } }>;
 };

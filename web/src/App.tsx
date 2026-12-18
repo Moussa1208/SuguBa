@@ -43,6 +43,8 @@ export default function App() {
   const {
     shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopMinPrice, setShopMinPrice, shopMaxPrice, setShopMaxPrice,
+    shopInStock, setShopInStock, shopMinRating, setShopMinRating, shopSort, setShopSort,
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   } = useShopData(view, selectedShopId);
@@ -292,12 +294,22 @@ export default function App() {
         followed={followedShops}
         categoryId={shopCategoryId}
         search={shopProductSearch}
+        minPrice={shopMinPrice}
+        maxPrice={shopMaxPrice}
+        inStockOnly={shopInStock}
+        minRating={shopMinRating}
+        sort={shopSort}
         onHome={() => setView('home')}
         onShops={() => setView('shops')}
         onFollow={(shopId) => void followShop(shopId)}
         onContact={(shopId) => void contactShop(shopId)}
         onCategoryChange={(id) => { setShopCategoryId(id); setShopProductsPage(1); }}
         onSearchChange={(value) => { setShopProductSearch(value); setShopProductsPage(1); }}
+        onMinPriceChange={(value) => { setShopMinPrice(value); setShopProductsPage(1); }}
+        onMaxPriceChange={(value) => { setShopMaxPrice(value); setShopProductsPage(1); }}
+        onInStockChange={(value) => { setShopInStock(value); setShopProductsPage(1); }}
+        onMinRatingChange={(value) => { setShopMinRating(value); setShopProductsPage(1); }}
+        onSortChange={(value) => { setShopSort(value); setShopProductsPage(1); }}
         onPageChange={setShopProductsPage}
         onOpenProduct={(product) => { setSelectedProduct(product); setDetailQuantity(product.minOrderQty); setView('product'); }}
         onAddToCart={(product, variant) => void addToCart(product, variant)}

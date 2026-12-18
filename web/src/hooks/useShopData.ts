@@ -9,6 +9,11 @@ export function useShopData(view: View, selectedShopId: string) {
   const [shopProductsPage, setShopProductsPage] = useState(1);
   const [shopProductSearch, setShopProductSearch] = useState('');
   const [shopCategoryId, setShopCategoryId] = useState('');
+  const [shopMinPrice, setShopMinPrice] = useState(0);
+  const [shopMaxPrice, setShopMaxPrice] = useState<number | ''>('');
+  const [shopInStock, setShopInStock] = useState(false);
+  const [shopMinRating, setShopMinRating] = useState<number | ''>('');
+  const [shopSort, setShopSort] = useState('recommended');
   const [shopDetailLoading, setShopDetailLoading] = useState(false);
   const [shopDetailError, setShopDetailError] = useState('');
   const [shopPage, setShopPage] = useState(1);
@@ -36,7 +41,7 @@ export function useShopData(view: View, selectedShopId: string) {
     setShopDetailError('');
     Promise.all([
       request<Shop>(`/catalog/shops/${selectedShopId}`, { signal: controller.signal }),
-      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}`, { signal: controller.signal }),
+      request<Page<Product>>(`/catalog/products?shopId=${encodeURIComponent(selectedShopId)}&page=${shopProductsPage}&pageSize=20&sort=${shopSort}${shopCategoryId ? `&shopCategoryId=${encodeURIComponent(shopCategoryId)}` : ''}${shopProductSearch.trim() ? `&q=${encodeURIComponent(shopProductSearch.trim())}` : ''}${shopMinPrice > 0 ? `&minPrice=${shopMinPrice}` : ''}${shopMaxPrice !== '' ? `&maxPrice=${shopMaxPrice}` : ''}${shopInStock ? '&inStockOnly=true' : ''}${shopMinRating !== '' ? `&minRating=${shopMinRating}` : ''}`, { signal: controller.signal }),
     ]).then(([shop, page]) => {
       setShopDetail(shop);
       setShopProducts(page);
@@ -44,11 +49,13 @@ export function useShopData(view: View, selectedShopId: string) {
       if (!controller.signal.aborted) setShopDetailError(err instanceof Error ? err.message : 'Boutique indisponible.');
     }).finally(() => { if (!controller.signal.aborted) setShopDetailLoading(false); });
     return () => controller.abort();
-  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch]);
+  }, [view, selectedShopId, shopProductsPage, shopCategoryId, shopProductSearch, shopMinPrice, shopMaxPrice, shopInStock, shopMinRating, shopSort]);
 
   return {
     shops, shopDetail, shopProducts, shopProductsPage, setShopProductsPage,
     shopProductSearch, setShopProductSearch, shopCategoryId, setShopCategoryId,
+    shopMinPrice, setShopMinPrice, shopMaxPrice, setShopMaxPrice,
+    shopInStock, setShopInStock, shopMinRating, setShopMinRating, shopSort, setShopSort,
     shopDetailLoading, shopDetailError, shopPage, setShopPage,
     shopsRefresh, setShopsRefresh, shopsError, shopsLoading,
   };
