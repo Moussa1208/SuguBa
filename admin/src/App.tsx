@@ -1597,7 +1597,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
           {days.map(([day, label]) => {
             const value = weeklyHours[day] ?? { closed: true, intervals: [] };
             const interval = value.intervals[0] ?? { open: '08:00', close: '18:00' };
-            return <div className="shop-hours-row" key={day}>
+            return <div className="shop-hours-day" key={day}>
               <strong>{label}</strong>
               <label className="checkbox-field"><input type="checkbox" checked={value.closed} onChange={(event) => setWeeklyHours((current) => ({ ...current, [day]: { ...value, closed: event.target.checked, intervals: event.target.checked ? [] : [interval] } }))} /> Fermé</label>
               {!value.closed && <>
