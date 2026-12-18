@@ -132,8 +132,8 @@ export const createShopSchema = z.object({
   weeklyHours: z.record(z.string(), z.object({
     closed: z.boolean(),
     intervals: z.array(z.object({
-      open: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
-      close: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+      open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
     })).max(2),
   })).optional(),
   sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
@@ -328,8 +328,8 @@ export const orderListQuerySchema = z.object({
   customerOnly: z.preprocess((value) => value === 'true' || value === true, z.boolean()).optional().default(false),
   shopId: z.string().uuid().optional(),
   driverId: z.string().uuid().optional(),
-  from: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
-  to: z.string().regex(/^\\d{4}-\\d{2}-\\d{2}$/).optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(100).optional(),
 }).superRefine((value, ctx) => {
   if (value.from && Number.isNaN(Date.parse(`${value.from}T00:00:00.000Z`))) {
