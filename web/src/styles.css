@@ -1448,3 +1448,133 @@ body { background: #f8f9f6; }
     transition: none;
   }
 }
+
+
+/* Transition croisée : les deux visuels se chevauchent pendant le changement. */
+.shop-detail-page .shop-cover-image {
+  position: relative;
+  isolation: isolate;
+  overflow: hidden;
+}
+.shop-detail-page .shop-cover-photo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  object-position: center;
+  will-change: opacity, transform;
+}
+.shop-detail-page .shop-cover-photo-outgoing {
+  z-index: 0;
+  animation: shop-banner-fade-out 1450ms cubic-bezier(.22,.61,.36,1) both;
+}
+.shop-detail-page .shop-cover-photo-incoming {
+  z-index: 1;
+  animation: shop-banner-fade-in 1450ms cubic-bezier(.22,.61,.36,1) both;
+}
+@keyframes shop-banner-fade-in {
+  0% { opacity: 0; transform: scale(1.075); filter: saturate(.82); }
+  35% { opacity: .45; }
+  100% { opacity: 1; transform: scale(1); filter: saturate(1); }
+}
+@keyframes shop-banner-fade-out {
+  0% { opacity: 1; transform: scale(1); }
+  100% { opacity: 0; transform: scale(1.035); }
+}
+.shop-detail-page .shop-cover-shade {
+  z-index: 2;
+  transition: opacity 500ms ease;
+}
+.shop-detail-page .shop-cover-controls {
+  z-index: 3;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(0);
+  transition: opacity 300ms ease, visibility 300ms ease;
+  pointer-events: none;
+}
+.shop-detail-page .shop-cover-image:hover .shop-cover-controls,
+.shop-detail-page .shop-cover-image:focus-within .shop-cover-controls {
+  opacity: 1;
+  visibility: visible;
+}
+.shop-detail-page .shop-cover-controls > button {
+  flex: 0 0 42px;
+  width: 42px;
+  height: 42px;
+  display: grid;
+  place-items: center;
+  padding: 0;
+  border: 1px solid rgba(255,255,255,.78);
+  border-radius: 50%;
+  background: rgba(15,35,27,.58);
+  color: #fff;
+  font-size: 1.65rem;
+  line-height: 1;
+  box-shadow: 0 5px 18px rgba(0,0,0,.22);
+  backdrop-filter: blur(10px);
+  pointer-events: auto;
+  transition: background 200ms ease, transform 200ms ease;
+}
+.shop-detail-page .shop-cover-controls > button:hover {
+  background: rgba(15,35,27,.9);
+  transform: scale(1.1);
+}
+.shop-detail-page .shop-cover-controls > div {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 9px;
+  padding: 10px 13px;
+  border: 1px solid rgba(255,255,255,.25);
+  border-radius: 30px;
+  background: rgba(15,35,27,.34);
+  backdrop-filter: blur(9px);
+  pointer-events: auto;
+}
+.shop-detail-page .shop-cover-controls > div button {
+  width: 9px;
+  height: 9px;
+  padding: 0;
+  border: 0;
+  border-radius: 20px;
+  background: rgba(255,255,255,.65);
+  box-shadow: none;
+  transition: width 300ms ease, background 300ms ease, transform 200ms ease;
+}
+.shop-detail-page .shop-cover-controls > div button.active {
+  width: 26px;
+  background: #fff;
+}
+.shop-detail-page .shop-cover-controls > div button:hover {
+  transform: scale(1.2);
+}
+@media (hover: none), (max-width: 760px) {
+  .shop-detail-page .shop-cover-controls {
+    opacity: 1;
+    visibility: visible;
+    gap: 12px;
+  }
+  .shop-detail-page .shop-cover-controls > button {
+    flex-basis: 36px;
+    width: 36px;
+    height: 36px;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .shop-detail-page .shop-cover-photo-outgoing,
+  .shop-detail-page .shop-cover-photo-incoming {
+    animation: none;
+  }
+  .shop-detail-page .shop-cover-controls,
+  .shop-detail-page .shop-cover-controls > button,
+  .shop-detail-page .shop-cover-controls > div button {
+    transition: none;
+  }
+}
