@@ -1,9 +1,9 @@
 import { z } from 'zod';
 import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
-const imageUrlSchema = z.preprocess((value) => {
+export const imageUrlSchema = z.preprocess((value) => {
   if (typeof value !== 'string') return value;
-  const markdownLink = value.trim().match(/^\\[(.*?)\\]\\((https?:\\/\\/.*?)\\)$/i);
+  const markdownLink = value.trim().match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
   return markdownLink ? markdownLink[2] : value;
 }, z.string().trim().url().max(500));
 
@@ -133,7 +133,7 @@ export const createShopSchema = z.object({
     .or(z.literal('')),
   description: z.string().trim().max(500).optional().or(z.literal('')),
   logoUrl: imageUrlSchema.optional().or(z.literal('')),
-  bannerUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  bannerUrl: imageUrlSchema.optional().or(z.literal('')),
   bannerUrls: z.array(imageUrlSchema).max(10).optional(),
   weeklyHours: z.record(z.string(), z.object({
     closed: z.boolean(),
@@ -392,7 +392,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   role: z.nativeEnum(Role).optional(),
   status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).optional(),
-  photoUrl: z.string().trim().url().max(500).nullable().optional().or(z.literal('')),
+  photoUrl: imageUrlSchema.nullable().optional().or(z.literal('')),
 }).refine((value) => Object.keys(value).length > 0, {
   message: 'Au moins un champ doit être modifié.',
 });
