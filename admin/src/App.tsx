@@ -1509,7 +1509,7 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     saturday: { closed: false, intervals: [{ open: '08:00', close: '14:00' }] },
     sunday: { closed: true, intervals: [] },
   };
-  const [weeklyHours, setWeeklyHours] = useState(shop?.weeklyHours ?? defaultWeeklyHours);
+  const [weeklyHours, setWeeklyHours] = useState<NonNullable<Shop['weeklyHours']>>(shop?.weeklyHours ?? defaultWeeklyHours);
   const days = [
     ['monday', 'Lundi'], ['tuesday', 'Mardi'], ['wednesday', 'Mercredi'],
     ['thursday', 'Jeudi'], ['friday', 'Vendredi'], ['saturday', 'Samedi'], ['sunday', 'Dimanche'],
