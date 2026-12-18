@@ -57,6 +57,39 @@ function resolveShopMediaUrl(value: string): string {
   }
 }
 
+
+type PublicDayHours = { closed?: boolean; intervals?: Array<{ open: string; close: string }> };
+
+function formatShopHours(weeklyHours?: Record<string, PublicDayHours> | null, fallback?: string | null): string {
+  if (!weeklyHours) return fallback?.trim() || 'Horaires non renseignés';
+  const entries = SHOP_DAYS.map(([key, label], index) => {
+    const hours = weeklyHours[key];
+    if (!hours) return { key, label, index, value: 'Non défini' };
+    if (hours.closed) return { key, label, index, value: 'Fermé' };
+    const intervals = hours.intervals ?? [];
+    const value = intervals.length
+      ? intervals.map(({ open, close }) => `${open.replace(':', 'h')}–${close.replace(':', 'h')}`).join(' / ')
+      : 'Non défini';
+    return { key, label, index, value };
+  }).filter((day) => day.value !== 'Non défini');
+
+  if (!entries.length) return 'Horaires non renseignés';
+  const groups: Array<{ start: string; end: string; value: string; startIndex: number; endIndex: number }> = [];
+  for (const day of entries) {
+    const last = groups[groups.length - 1];
+    if (last && last.value === day.value && last.endIndex === day.index - 1) {
+      last.end = day.label;
+      last.endIndex = day.index;
+    } else {
+      groups.push({ start: day.label, end: day.label, value: day.value, startIndex: day.index, endIndex: day.index });
+    }
+  }
+  return groups.map((group) => {
+    const days = group.startIndex === group.endIndex ? group.start : `${group.start}-${group.end}`;
+    return `${days}: ${group.value}`;
+  }).join(' · ');
+}
+
 const productPrice = (product: Product) => {
   const prices = product.variants.map((variant) => Number(variant.price)).filter(Number.isFinite);
   return prices.length ? Math.min(...prices) : 0;
@@ -126,28 +159,7 @@ export default function ShopDetailSection({
                 <h1>{shop.name} {shop.isVerified && <span className="shop-verified">● Boutique vérifiée</span>}</h1>
                 <div className="shop-profile-tags"><span>{shop.region}</span><span>{shop.neighborhood}</span></div>
                 <p>{shop.description || 'Découvrez les produits proposés par cette boutique locale.'}</p>
-                <section className="shop-weekly-hours-public" aria-label="Horaires d’ouverture">
-                  <div className="shop-hours-heading">
-                    <strong>Horaires d’ouverture</strong>
-                    <span>Selon le planning du vendeur</span>
-                  </div>
-                  <div className="shop-hours-days">
-                    {SHOP_DAYS.map(([key, label]) => {
-                      const hours = shop.weeklyHours?.[key];
-                      const schedule = !hours
-                        ? 'Non défini'
-                        : hours.closed
-                          ? 'Fermé'
-                          : hours.intervals?.length
-                            ? hours.intervals.map((interval) => `${interval.open}–${interval.close}`).join(' · ')
-                            : 'Non défini';
-                      return <div className="shop-hours-day" key={key}>
-                        <span>{label}</span>
-                        <strong className={hours?.closed ? 'is-closed' : ''}>{schedule}</strong>
-                      </div>;
-                    })}
-                  </div>
-                </section>
+                <p className="shop-hours-summary">{formatShopHours(shop.weeklyHours, shop.openingHours)}</p>
               </div>
               <div className="shop-banner-actions">
                 <button type="button" className="shop-follow-button" onClick={() => onFollow(shop.id)}>{followed.has(shop.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
