@@ -48,6 +48,9 @@ export class UpdateShopDto {
   @IsString()
   bannerUrl?: string;
 
+  bannerUrls?: string[];
+  weeklyHours?: Record<string, unknown>;
+
   @IsOptional()
   @IsEnum(SellerType)
   sellerType?: SellerType;
