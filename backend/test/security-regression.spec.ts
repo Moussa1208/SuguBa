@@ -114,7 +114,9 @@ describe('security regressions', () => {
       region: true,
       isVerified: true,
       bannerUrl: true,
+      bannerUrls: true,
       openingHours: true,
+      weeklyHours: true,
       _count: { select: { products: { where: { isPublished: true } }, followers: true } },
     });
     expect(query.skip).toBe(10);
