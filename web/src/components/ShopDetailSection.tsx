@@ -37,7 +37,7 @@ const API_BASE_URL = (import.meta as ImportMeta & { env?: Record<string, string>
 
 function resolveShopMediaUrl(value: string): string {
   // Some legacy records stored Markdown links instead of their raw href.
-  const markdownLink = value.trim().match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/i);
+  const markdownLink = value.trim().match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
   if (markdownLink) value = markdownLink[2];
   const rawUrl = value.trim();
   if (!rawUrl) return '';
