@@ -14,8 +14,8 @@ function normalizeBannerUrl(value: string | null | undefined): string | null {
   return markdownLink ? markdownLink[2] : trimmed;
 }
 
-function normalizeBannerUrls(urls: string[], fallback?: string | null): string[] {
-  const values = urls.length ? urls : fallback ? [fallback] : [];
+function normalizeBannerUrls(urls: string[] | null | undefined, fallback?: string | null): string[] {
+  const values = urls?.length ? urls : fallback ? [fallback] : [];
   return values.map((url) => normalizeBannerUrl(url)).filter((url): url is string => Boolean(url));
 }
 
@@ -108,6 +108,8 @@ export class CatalogService {
     ]);
     return {
       ...shop,
+      bannerUrl: normalizeBannerUrl(shop.bannerUrl),
+      bannerUrls: normalizeBannerUrls(shop.bannerUrls, shop.bannerUrl),
       ratingAverage: rating._avg.rating === null ? null : Number(rating._avg.rating.toFixed(1)),
       ratingCount: rating._count._all,
       reviews,
