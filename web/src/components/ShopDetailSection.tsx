@@ -116,12 +116,25 @@ export default function ShopDetailSection({
   const [activeTab, setActiveTab] = useState('all');
   const bannerImages = (shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : []).map(resolveShopMediaUrl).filter(Boolean);
   const [activeBanner, setActiveBanner] = useState(0);
+  const [previousBanner, setPreviousBanner] = useState<number | null>(null);
   useEffect(() => {
     setActiveBanner(0);
+    setPreviousBanner(null);
     if (bannerImages.length < 2) return;
-    const timer = window.setInterval(() => setActiveBanner((current) => (current + 1) % bannerImages.length), 5000);
+    const timer = window.setInterval(() => {
+      setActiveBanner((current) => {
+        const next = (current + 1) % bannerImages.length;
+        setPreviousBanner(current);
+        return next;
+      });
+    }, 6000);
     return () => window.clearInterval(timer);
   }, [shop?.id, bannerImages.length]);
+  useEffect(() => {
+    if (previousBanner === null) return;
+    const timer = window.setTimeout(() => setPreviousBanner(null), 1500);
+    return () => window.clearTimeout(timer);
+  }, [activeBanner, previousBanner]);
 
   const visibleProducts = useMemo(() => {
     if (!products) return [];
@@ -153,12 +166,13 @@ export default function ShopDetailSection({
         <>
           <section className="shop-cover" aria-label={`Présentation de ${shop.name}`}>
             <div className={`shop-cover-image${bannerImages.length ? ' has-banner' : ''}`}>
-              {bannerImages.length > 0 && <img key={bannerImages[activeBanner]} className="shop-cover-photo" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {previousBanner !== null && bannerImages[previousBanner] && <img className="shop-cover-photo shop-cover-photo-outgoing" src={bannerImages[previousBanner]} alt="" aria-hidden="true" />}
+              {bannerImages.length > 0 && <img className="shop-cover-photo shop-cover-photo-incoming" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
               {bannerImages.length > 0 && <div className="shop-cover-shade" aria-hidden="true" />}
               {bannerImages.length > 1 && <div className="shop-cover-controls" aria-label="Défilement des bannières">
-                <button type="button" aria-label="Bannière précédente" onClick={() => setActiveBanner((current) => (current - 1 + bannerImages.length) % bannerImages.length)}>‹</button>
-                <div>{bannerImages.map((url, index) => <button key={url + index} type="button" aria-label={`Afficher la bannière ${index + 1}`} aria-current={activeBanner === index} className={activeBanner === index ? 'active' : ''} onClick={() => setActiveBanner(index)} />)}</div>
-                <button type="button" aria-label="Bannière suivante" onClick={() => setActiveBanner((current) => (current + 1) % bannerImages.length)}>›</button>
+                <button type="button" aria-label="Bannière précédente" onClick={() => { setPreviousBanner(activeBanner); setActiveBanner((current) => (current - 1 + bannerImages.length) % bannerImages.length); }}>‹</button>
+                <div>{bannerImages.map((url, index) => <button key={url + index} type="button" aria-label={`Afficher la bannière ${index + 1}`} aria-current={activeBanner === index} className={activeBanner === index ? 'active' : ''} onClick={() => { setPreviousBanner(activeBanner); setActiveBanner(index); }} />)}</div>
+                <button type="button" aria-label="Bannière suivante" onClick={() => { setPreviousBanner(activeBanner); setActiveBanner((current) => (current + 1) % bannerImages.length); }}>›</button>
               </div>}
             </div>
             <div className="shop-profile-card">
