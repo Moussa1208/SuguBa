@@ -136,6 +136,8 @@ class Shop {
     this.logoUrl,
     this.region = '',
     this.openingHours,
+    this.bannerUrls = const [],
+    this.weeklyHours,
     this.returnPolicy,
     this.isVerified = false,
     this.isPublished = false,
@@ -149,6 +151,8 @@ class Shop {
     logoUrl: json['logoUrl'] as String?,
     region: json['region'] as String? ?? '',
     openingHours: json['openingHours'] as String?,
+    bannerUrls: (json['bannerUrls'] as List? ?? const []).whereType<String>().toList(),
+    weeklyHours: json['weeklyHours'] is Map ? Map<String, dynamic>.from(json['weeklyHours'] as Map) : null,
     returnPolicy: json['returnPolicy'] as String?,
     neighborhood: json['neighborhood'] as String? ?? '',
     shopPhone: (json['shopPhone'] ?? json['user']?['phone']) as String? ?? '',
@@ -164,6 +168,8 @@ class Shop {
   final String? logoUrl;
   final String region;
   final String? openingHours;
+  final List<String> bannerUrls;
+  final Map<String, dynamic>? weeklyHours;
   final String? returnPolicy;
   final String neighborhood;
   final String shopPhone;
