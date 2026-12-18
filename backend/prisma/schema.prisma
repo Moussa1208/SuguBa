@@ -191,6 +191,8 @@ model Shop {
   updatedAt         DateTime              @updatedAt
   addressLandmark   String?
   bannerUrl         String?
+  bannerUrls        String[]              @default([])
+  weeklyHours       Json?
   commune           String?
   email             String?
   isVerified        Boolean               @default(false)
