@@ -116,25 +116,14 @@ export default function ShopDetailSection({
   const [activeTab, setActiveTab] = useState('all');
   const bannerImages = (shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : []).map(resolveShopMediaUrl).filter(Boolean);
   const [activeBanner, setActiveBanner] = useState(0);
-  const [previousBanner, setPreviousBanner] = useState<number | null>(null);
   useEffect(() => {
     setActiveBanner(0);
-    setPreviousBanner(null);
     if (bannerImages.length < 2) return;
     const timer = window.setInterval(() => {
-      setActiveBanner((current) => {
-        const next = (current + 1) % bannerImages.length;
-        setPreviousBanner(current);
-        return next;
-      });
+      setActiveBanner((current) => (current + 1) % bannerImages.length);
     }, 6000);
     return () => window.clearInterval(timer);
   }, [shop?.id, bannerImages.length]);
-  useEffect(() => {
-    if (previousBanner === null) return;
-    const timer = window.setTimeout(() => setPreviousBanner(null), 1500);
-    return () => window.clearTimeout(timer);
-  }, [activeBanner, previousBanner]);
 
   const visibleProducts = useMemo(() => {
     if (!products) return [];
@@ -166,8 +155,7 @@ export default function ShopDetailSection({
         <>
           <section className="shop-cover" aria-label={`Présentation de ${shop.name}`}>
             <div className={`shop-cover-image${bannerImages.length ? ' has-banner' : ''}`}>
-              {previousBanner !== null && bannerImages[previousBanner] && <img className="shop-cover-photo shop-cover-photo-outgoing" src={bannerImages[previousBanner]} alt="" aria-hidden="true" />}
-              {bannerImages.length > 0 && <img className="shop-cover-photo shop-cover-photo-incoming" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {bannerImages.length > 0 && <img key={bannerImages[activeBanner]} className="shop-cover-photo" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
             </div>
             <div className="shop-profile-card">
               <img className="shop-cover-logo" src={shop.logoUrl || marketImages.textile} alt={`Logo ${shop.name}`} />
