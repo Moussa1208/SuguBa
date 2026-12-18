@@ -153,7 +153,7 @@ export default function ShopDetailSection({
         <>
           <section className="shop-cover" aria-label={`Présentation de ${shop.name}`}>
             <div className={`shop-cover-image${bannerImages.length ? ' has-banner' : ''}`}>
-              {bannerImages.length > 0 && <img className="shop-cover-photo" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
+              {bannerImages.length > 0 && <img key={bannerImages[activeBanner]} className="shop-cover-photo" src={bannerImages[activeBanner]} alt={`Bannière de ${shop.name}`} onLoad={(event) => { event.currentTarget.style.display = 'block'; }} onError={(event) => { event.currentTarget.style.display = 'none'; }} />}
               {bannerImages.length > 0 && <div className="shop-cover-shade" aria-hidden="true" />}
               {bannerImages.length > 1 && <div className="shop-cover-controls" aria-label="Défilement des bannières">
                 <button type="button" aria-label="Bannière précédente" onClick={() => setActiveBanner((current) => (current - 1 + bannerImages.length) % bannerImages.length)}>‹</button>
