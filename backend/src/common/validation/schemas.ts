@@ -128,6 +128,14 @@ export const createShopSchema = z.object({
   description: z.string().trim().max(500).optional().or(z.literal('')),
   logoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
   bannerUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  bannerUrls: z.array(z.string().trim().url().max(500)).max(10).optional(),
+  weeklyHours: z.record(z.string(), z.object({
+    closed: z.boolean(),
+    intervals: z.array(z.object({
+      open: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+      close: z.string().regex(/^([01]\\d|2[0-3]):[0-5]\\d$/),
+    })).max(2),
+  })).optional(),
   sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
   region: z.string().trim().min(2).max(100),
   commune: z.string().trim().max(100).optional().or(z.literal('')),
