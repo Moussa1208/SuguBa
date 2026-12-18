@@ -1203,3 +1203,46 @@ body { background: #f8f9f6; }
   .shop-products-tools { align-items:stretch; }
   .shop-sort-label { width:100%; }
 }
+
+
+/* Lisibilité renforcée — page détail boutique */
+.shop-detail-page { font-size:1rem; }
+.shop-detail-page .breadcrumb { font-size:.95rem; }
+.shop-profile-info h1 { font-size:1.35rem; }
+.shop-verified { font-size:.78rem; }
+.shop-profile-tags span { font-size:.78rem; padding:5px 9px; }
+.shop-profile-info > p { font-size:.88rem; }
+.shop-banner-actions button { font-size:.85rem; padding:11px 14px; }
+.shop-stats { font-size:.9rem; }
+.shop-stats span b { font-size:1rem; }
+.shop-filters { font-size:.9rem; line-height:1.65; }
+.shop-filters h3 { font-size:1.02rem; }
+.shop-filter-heading button,.shop-clear-rating { font-size:.82rem; }
+.shop-filters > label { font-size:.88rem; gap:9px; padding:7px 0; }
+.shop-filters label small { font-size:.78rem; }
+.shop-filter-note strong { font-size:.86rem; }
+.shop-filter-note p { font-size:.8rem; }
+.shop-products-head h2 { font-size:1.2rem; }
+.shop-products-head h2 span { font-size:.9rem; }
+.shop-sort-label { font-size:.85rem; }
+.shop-sort-label select { font-size:.85rem; }
+.shop-product-search input { font-size:.9rem; }
+.shop-product-card h4 { font-size:.9rem; line-height:1.4; }
+.shop-product-card p,.shop-product-rating { font-size:.84rem; }
+.shop-product-rating small { font-size:.78rem; }
+.shop-product-card > strong { font-size:1rem; }
+.shop-product-card .add-small { font-size:.82rem; padding:8px 11px; }
+.shop-empty-products { font-size:.9rem; }
+.shop-detail-page .pagination,.shop-detail-page .pagination button { font-size:.85rem; }
+@media (max-width:760px) {
+  .shop-profile-info h1 { font-size:1.12rem; }
+  .shop-profile-tags span { font-size:.72rem; }
+  .shop-profile-info > p { font-size:.84rem; }
+  .shop-filters > label { font-size:.88rem; }
+  .shop-products-head h2 { font-size:1.08rem; }
+  .shop-product-card h4 { font-size:.85rem; }
+}
+@media (max-width:420px) {
+  .shop-profile-tags span { font-size:.68rem; }
+  .shop-banner-actions button { font-size:.78rem; }
+}

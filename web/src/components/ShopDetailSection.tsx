@@ -24,7 +24,6 @@ type Props = {
   onAddToCart: (product: Product, variant: Variant) => void;
 };
 
-const formatPrice = (value: number) => new Intl.NumberFormat('fr-FR').format(value);
 const productPrice = (product: Product) => {
   const prices = product.variants.map((variant) => Number(variant.price)).filter(Number.isFinite);
   return prices.length ? Math.min(...prices) : 0;
@@ -35,7 +34,6 @@ export default function ShopDetailSection({
   onHome, onShops, onFollow, onContact, onCategoryChange, onSearchChange,
   onPageChange, onOpenProduct, onAddToCart,
 }: Props) {
-  const [maxPrice, setMaxPrice] = useState(50000);
   const [inStockOnly, setInStockOnly] = useState(false);
   const [minimumRating, setMinimumRating] = useState(0);
   const [sortOrder, setSortOrder] = useState('popular');
@@ -43,10 +41,9 @@ export default function ShopDetailSection({
   const visibleProducts = useMemo(() => {
     if (!products) return [];
     const filtered = products.items.filter((product) => {
-      const price = productPrice(product);
       const available = product.variants.some((variant) => variant.stockQty > 0);
       const rating = product.ratingAverage ?? 0;
-      return price <= maxPrice && (!inStockOnly || available) && rating >= minimumRating;
+      return (!inStockOnly || available) && rating >= minimumRating;
     });
     return [...filtered].sort((a, b) => {
       if (sortOrder === 'price-asc') return productPrice(a) - productPrice(b);
@@ -54,7 +51,7 @@ export default function ShopDetailSection({
       if (sortOrder === 'rating') return (b.ratingAverage ?? 0) - (a.ratingAverage ?? 0);
       return b.ratingCount - a.ratingCount;
     });
-  }, [products, maxPrice, inStockOnly, minimumRating, sortOrder]);
+  }, [products, inStockOnly, minimumRating, sortOrder]);
 
   if (view !== 'shop') return null;
 
@@ -93,12 +90,6 @@ export default function ShopDetailSection({
               {shop.shop_categories?.map((category) => <label key={category.id}><input type="radio" name="shop-category" checked={categoryId === category.id} onChange={() => onCategoryChange(category.id)} /><span className="shop-filter-name">{category.name}</span><small>{category._count.products}</small></label>)}
               <hr />
               <h3>Filtres</h3>
-              <div className="shop-filter-section">
-                <div className="shop-filter-label"><span>Prix maximum (FCFA)</span><strong>{formatPrice(maxPrice)}</strong></div>
-                <input className="shop-price-range" type="range" min="2000" max="50000" step="500" value={maxPrice} onChange={(event) => setMaxPrice(Number(event.target.value))} aria-label="Prix maximum en FCFA" />
-                <div className="shop-filter-range-labels"><span>2 000</span><span>50 000</span></div>
-              </div>
-              <hr />
               <h3>Disponibilité</h3>
               <label className="shop-filter-option"><input type="checkbox" checked={inStockOnly} onChange={(event) => setInStockOnly(event.target.checked)} /><span className="shop-filter-name">En stock</span></label>
               <hr />
