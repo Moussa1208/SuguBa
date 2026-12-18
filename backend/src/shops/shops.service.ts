@@ -165,6 +165,7 @@ export class ShopsService {
       select: {
         id: true, name: true, description: true, region: true, neighborhood: true,
         shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
+        bannerUrl: true, bannerUrls: true, weeklyHours: true,
         deliveryFee: true, lowStockThreshold: true,
       },
     });
@@ -241,7 +242,9 @@ export class ShopsService {
           slug,
           description: dto.description ?? null,
           logoUrl: dto.logoUrl ?? null,
-          bannerUrl: dto.bannerUrl ?? null,
+          bannerUrl: dto.bannerUrl ?? dto.bannerUrls?.[0] ?? null,
+          bannerUrls: dto.bannerUrls ?? (dto.bannerUrl ? [dto.bannerUrl] : []),
+          weeklyHours: dto.weeklyHours as Prisma.InputJsonValue | undefined,
           sellerType: dto.sellerType ?? SellerType.RETAIL_SHOP,
           region: dto.region,
           commune: dto.commune ?? null,
@@ -304,6 +307,8 @@ export class ShopsService {
       description: dto.description,
       logoUrl: dto.logoUrl,
       bannerUrl: dto.bannerUrl,
+      bannerUrls: dto.bannerUrls,
+      weeklyHours: dto.weeklyHours as Prisma.InputJsonValue | undefined,
       sellerType: dto.sellerType,
       region: dto.region,
       commune: dto.commune,
