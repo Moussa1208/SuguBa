@@ -1542,6 +1542,13 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     // Ne pas envoyer ownerId lors d'une simple modification de la boutique.
     const updatePayload: Partial<typeof payload> = { ...payload };
     delete updatePayload.ownerId;
+    // Un marchand peut modifier le profil de sa boutique, mais ne peut ni
+    // vérifier ni publier celle-ci. Ces champs ne doivent être envoyés
+    // que depuis le formulaire de modération administrateur.
+    if (!canReview) {
+      delete updatePayload.isVerified;
+      delete updatePayload.isPublished;
+    }
     onSubmit(updatePayload);
     } catch (error) {
       setBannerError(error instanceof Error ? error.message : 'Impossible de téléverser les bannières.');
