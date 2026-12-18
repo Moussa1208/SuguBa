@@ -1605,3 +1605,29 @@ body { background: #f8f9f6; }
   from { opacity: 1; filter: none; transform: none; }
   to { opacity: 0; filter: none; transform: none; }
 }
+
+
+/* Bannière boutique : aucun contrôle ni voile, image affichée sans effet de flou. */
+.shop-detail-page .shop-cover-controls,
+.shop-detail-page .shop-cover-shade {
+  display: none !important;
+}
+.shop-detail-page .shop-cover-image {
+  overflow: hidden;
+  background: transparent;
+}
+.shop-detail-page .shop-cover-photo {
+  display: block;
+  filter: none !important;
+  opacity: 1;
+  transform: none;
+  object-fit: cover;
+  object-position: center;
+  backface-visibility: hidden;
+  -webkit-backface-visibility: hidden;
+  animation: shop-banner-simple-fade 1100ms ease-in-out both !important;
+}
+@keyframes shop-banner-simple-fade {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
