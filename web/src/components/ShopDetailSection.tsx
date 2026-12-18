@@ -157,7 +157,6 @@ export default function ShopDetailSection({
               <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={onPageChange} />
             </section>
           </div>
-          </div>
           )}
           {activeTab === 'reviews' && <section className="shop-information-section" id="shop-reviews">
             <div className="shop-information-heading"><div><span>LA COMMUNAUTÉ</span><h2>Avis clients</h2></div><strong>{shop.ratingAverage != null ? `★ ${shop.ratingAverage.toFixed(1)} / 5` : 'Pas encore notée'} <small>({shop.ratingCount ?? 0} avis)</small></strong></div>
