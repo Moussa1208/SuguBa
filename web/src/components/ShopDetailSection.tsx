@@ -101,6 +101,7 @@ export default function ShopDetailSection({
             <button type="button" className={activeTab === 'about' ? 'active' : ''} onClick={() => { setActiveTab('about'); document.getElementById('shop-about')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>À propos</button>
             <button type="button" className={activeTab === 'contact' ? 'active' : ''} onClick={() => { setActiveTab('contact'); document.getElementById('shop-contact')?.scrollIntoView({ behavior: 'smooth', block: 'start' }); }}>Contact</button>
           </nav>
+          {!['reviews', 'about', 'contact'].includes(activeTab) && (
           <div className="shop-content-grid">
             <aside className="shop-filters" aria-label="Filtres des produits">
               <div className="shop-filter-heading"><h3>Catégories de la boutique</h3><button type="button" onClick={() => onCategoryChange('')}>Réinitialiser</button></div>
@@ -156,20 +157,22 @@ export default function ShopDetailSection({
               <Pagination page={products.page} total={products.total} pageSize={products.pageSize} onChange={onPageChange} />
             </section>
           </div>
-          <section className="shop-information-section" id="shop-reviews">
+          </div>
+          )}
+          {activeTab === 'reviews' && <section className="shop-information-section" id="shop-reviews">
             <div className="shop-information-heading"><div><span>LA COMMUNAUTÉ</span><h2>Avis clients</h2></div><strong>{shop.ratingAverage != null ? `★ ${shop.ratingAverage.toFixed(1)} / 5` : 'Pas encore notée'} <small>({shop.ratingCount ?? 0} avis)</small></strong></div>
             {shop.reviews?.length ? <div className="shop-reviews-list">{shop.reviews.map((review) => <article className="shop-review-card" key={review.id}><div><strong>{review.user.name}</strong><span>{'★'.repeat(review.rating)}{'☆'.repeat(5-review.rating)}</span></div><small>À propos de : {review.product.name} · {new Date(review.updatedAt).toLocaleDateString('fr-FR')}</small><p>{review.comment || 'Aucun commentaire.'}</p></article>)}</div> : <p className="shop-information-empty">Cette boutique n’a pas encore reçu d’avis clients.</p>}
-          </section>
-          <section className="shop-information-section" id="shop-about">
+          </section>}
+          {activeTab === 'about' && <section className="shop-information-section" id="shop-about">
             <div className="shop-information-heading"><div><span>DÉCOUVRIR</span><h2>À propos de {shop.name}</h2></div></div>
             <p>{shop.description || 'Le vendeur n’a pas encore ajouté de présentation.'}</p>
             {shop.returnPolicy && <div className="shop-policy"><strong>Politique de retour</strong><p>{shop.returnPolicy}</p></div>}
             <div className="shop-about-meta"><span><strong>Localisation</strong>{[shop.neighborhood, shop.region].filter(Boolean).join(', ') || 'Non renseignée'}</span><span><strong>Horaires</strong>{shop.openingHours || 'À confirmer auprès du vendeur'}</span><span><strong>Livraison</strong>{shop.deliveryFee != null ? `${money(shop.deliveryFee)} de frais` : 'À confirmer auprès du vendeur'}</span></div>
-          </section>
-          <section className="shop-information-section" id="shop-contact">
+          </section>}
+          {activeTab === 'contact' && <section className="shop-information-section" id="shop-contact">
             <div className="shop-information-heading"><div><span>ÉCHANGER AVEC LE VENDEUR</span><h2>Contact</h2></div></div>
             <div className="shop-contact-details"><span><strong>Téléphone</strong>{shop.shopPhone || 'Non renseigné'}</span><span><strong>WhatsApp</strong>{shop.whatsappPhone || 'Non renseigné'}</span><button type="button" className="shop-contact-button" onClick={() => onContact(shop.id)}>Discuter avec le vendeur</button></div>
-          </section>
+          </section>}
         </>
       )}
     </main>
