@@ -1326,3 +1326,19 @@ body { background: #f8f9f6; }
 .shop-about-meta span,.shop-contact-details span{min-width:150px;color:#657268;line-height:1.5}
 .shop-contact-details .shop-contact-button{align-self:center;padding:10px 15px;border:1px solid #1f684e;border-radius:6px;background:#1f684e;color:#fff;font-size:.9rem}
 @media(max-width:760px){.shop-section-nav{margin:-48px -2px 18px;border-radius:7px}.shop-section-nav button{padding:10px 12px;font-size:.88rem}.shop-information-section{padding:18px}.shop-reviews-list{grid-template-columns:1fr}.shop-information-heading{align-items:flex-start;flex-direction:column}}
+
+/* Galerie de bannières et horaires de boutique */
+.shop-cover-image { position:relative; }
+.shop-cover-controls { position:absolute; inset:auto 14px 12px; display:flex; align-items:center; justify-content:space-between; pointer-events:none; }
+.shop-cover-controls > button { width:32px; height:32px; padding:0; border:1px solid rgba(255,255,255,.7); border-radius:50%; background:rgba(15,35,27,.55); color:#fff; font-size:1.25rem; pointer-events:auto; }
+.shop-cover-controls > div { display:flex; gap:6px; align-items:center; }
+.shop-cover-controls > div button { width:8px; height:8px; padding:0; border:0; border-radius:50%; background:rgba(255,255,255,.6); pointer-events:auto; }
+.shop-cover-controls > div button.active { width:20px; border-radius:8px; background:#fff; }
+.shop-weekly-hours-public { display:grid; grid-template-columns:1fr; gap:3px; margin-top:10px; color:#65746a; font-size:.68rem; }
+.shop-weekly-hours-public > strong { color:#294d3d; margin-bottom:3px; }
+.shop-weekly-hours-public > div { display:flex; justify-content:space-between; gap:12px; }
+.shop-weekly-hours-public > div span:last-child { font-weight:650; color:#314f3d; }
+@media (max-width:720px) {
+  .shop-weekly-hours-public > div { font-size:.62rem; }
+  .shop-cover-controls { inset:auto 9px 9px; }
+}
