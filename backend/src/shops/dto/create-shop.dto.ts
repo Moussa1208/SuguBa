@@ -1,5 +1,9 @@
 ﻿import {
   IsBoolean,
+  IsArray,
+  ArrayMaxSize,
+  IsUrl,
+  IsObject,
   IsEmail,
   IsEnum,
   IsLatitude,
@@ -47,7 +51,14 @@ export class CreateShopDto {
   @IsString()
   bannerUrl?: string;
 
+  @IsOptional()
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsUrl({}, { each: true })
   bannerUrls?: string[];
+
+  @IsOptional()
+  @IsObject()
   weeklyHours?: Record<string, unknown>;
 
   @IsOptional()
