@@ -94,6 +94,8 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       setState(() => _loaded = true);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = error.toString());
     } finally {
       if (mounted) setState(() => _loading = false);
     }
@@ -102,9 +104,13 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
   Future<void> _pickBanners() async {
     final remaining = 10 - _bannerUrls.length - _selectedBanners.length;
     if (remaining <= 0) return;
-    final images = await _imagePicker.pickMultiImage(imageQuality: 85);
-    if (!mounted || images.isEmpty) return;
-    setState(() => _selectedBanners.addAll(images.take(remaining)));
+    try {
+      final images = await _imagePicker.pickMultiImage(imageQuality: 85);
+      if (!mounted || images.isEmpty) return;
+      setState(() => _selectedBanners.addAll(images.take(remaining)));
+    } on Exception catch (error) {
+      if (mounted) setState(() => _error = 'Sélection des images impossible : $error');
+    }
   }
 
   Future<void> _save() async {
