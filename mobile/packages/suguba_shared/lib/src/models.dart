@@ -134,6 +134,7 @@ class Shop {
     this.whatsappPhone,
     this.description,
     this.logoUrl,
+    this.bannerUrl,
     this.region = '',
     this.openingHours,
     this.bannerUrls = const [],
@@ -149,6 +150,7 @@ class Shop {
     slug: json['slug'] as String? ?? '',
     description: json['description'] as String?,
     logoUrl: json['logoUrl'] as String?,
+    bannerUrl: json['bannerUrl'] as String?,
     region: json['region'] as String? ?? '',
     openingHours: json['openingHours'] as String?,
     bannerUrls: (json['bannerUrls'] as List? ?? const []).whereType<String>().toList(),
@@ -166,6 +168,7 @@ class Shop {
   final String slug;
   final String? description;
   final String? logoUrl;
+  final String? bannerUrl;
   final String region;
   final String? openingHours;
   final List<String> bannerUrls;
