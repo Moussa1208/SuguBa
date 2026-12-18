@@ -116,12 +116,10 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
     try {
       final client = ref.read(apiClientProvider);
       if (_selectedBanners.isNotEmpty) {
-        final formData = FormData();
-        for (final image in _selectedBanners) {
-          formData.files.add(MapEntry('files', await MultipartFile.fromFile(image.path, filename: image.name)));
-        }
-        final response = await client.dio.post<List<dynamic>>('/uploads/images', data: formData);
-        final uploaded = (response.data ?? const []).map((item) => Map<String, dynamic>.from(item as Map)['url'] as String).toList();
+        final uploaded = await client.uploadImages(
+          path: '/uploads/images',
+          filePaths: _selectedBanners.map((image) => image.path).toList(),
+        );
         _bannerUrls.addAll(uploaded);
         _selectedBanners.clear();
       }
