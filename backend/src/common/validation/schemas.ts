@@ -134,6 +134,8 @@ export const createShopSchema = z.object({
     intervals: z.array(z.object({
       open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
       close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    }).refine((range) => range.close > range.open, {
+      message: 'L’heure de fermeture doit être postérieure à l’heure d’ouverture.',
     })).max(2),
   })).optional(),
   sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
