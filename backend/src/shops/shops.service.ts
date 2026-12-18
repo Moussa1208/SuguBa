@@ -15,6 +15,18 @@ import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto'
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
 import { NotificationDeliveryService } from '../notifications/notification-delivery.service';
 
+function normalizeBannerUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const markdownLink = trimmed.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/i);
+  return markdownLink ? markdownLink[2] : trimmed;
+}
+
+function normalizeBannerUrls(urls: string[] | undefined, fallback?: string | null): string[] {
+  const values = urls ?? (fallback ? [fallback] : []);
+  return values.map((url) => normalizeBannerUrl(url)).filter((url): url is string => Boolean(url));
+}
+
 @Injectable()
 export class ShopsService {
   constructor(
