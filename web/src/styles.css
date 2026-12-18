@@ -1364,3 +1364,7 @@ body { background: #f8f9f6; }
   .shop-hours-days { grid-template-columns:repeat(2,minmax(0,1fr)); }
   .shop-hours-day { min-height:52px; }
 }
+
+
+/* Horaires boutique : résumé compact sur une seule ligne */
+.shop-hours-summary { margin:8px 0 0; color:rgba(255,255,255,.92); font-size:.82rem; font-weight:600; line-height:1.5; }
