@@ -7,6 +7,18 @@ import { ProductReviewInput, PublicShopQueryInput } from '../common/validation/s
 
 type PublicShopQuery = Omit<PublicShopQueryInput, 'verifiedOnly'> & { verifiedOnly?: boolean };
 
+function normalizeBannerUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const markdownLink = trimmed.match(/^\\[([^\\]]+)\\]\\((https?:\\/\\/[^)\\s]+)\\)$/i);
+  return markdownLink ? markdownLink[2] : trimmed;
+}
+
+function normalizeBannerUrls(urls: string[], fallback?: string | null): string[] {
+  const values = urls.length ? urls : fallback ? [fallback] : [];
+  return values.map((url) => normalizeBannerUrl(url)).filter((url): url is string => Boolean(url));
+}
+
 @Injectable()
 export class CatalogService {
   constructor(private readonly prisma: PrismaService) {}
@@ -46,7 +58,16 @@ export class CatalogService {
       }),
       this.prisma.shop.count({ where }),
     ]);
-    return { items, total, page: query.page, pageSize: query.pageSize };
+    return {
+      items: items.map((shop) => ({
+        ...shop,
+        bannerUrl: normalizeBannerUrl(shop.bannerUrl),
+        bannerUrls: normalizeBannerUrls(shop.bannerUrls, shop.bannerUrl),
+      })),
+      total,
+      page: query.page,
+      pageSize: query.pageSize,
+    };
   }
 
   async publicShop(id: string) {
