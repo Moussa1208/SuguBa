@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:suguba_shared/suguba_shared.dart';
@@ -30,6 +31,23 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
   };
   bool _loading = true, _saving = false, _loaded = false;
   String? _error;
+  final _imagePicker = ImagePicker();
+  final List<String> _bannerUrls = [];
+  final List<XFile> _selectedBanners = [];
+  final Map<String, Map<String, dynamic>> _weeklyHours = {
+    'monday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '18:00'}]},
+    'tuesday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '18:00'}]},
+    'wednesday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '18:00'}]},
+    'thursday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '18:00'}]},
+    'friday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '18:00'}]},
+    'saturday': {'closed': false, 'intervals': [{'open': '08:00', 'close': '14:00'}]},
+    'sunday': {'closed': true, 'intervals': []},
+  };
+  static const _dayLabels = {
+    'monday': 'Lundi', 'tuesday': 'Mardi', 'wednesday': 'Mercredi',
+    'thursday': 'Jeudi', 'friday': 'Vendredi', 'saturday': 'Samedi',
+    'sunday': 'Dimanche',
+  };
 
   @override
   void initState() {
@@ -61,12 +79,32 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       for (final field in _fields.entries) {
         field.value.text = '${data[field.key] ?? ''}';
       }
+      _bannerUrls
+        ..clear()
+        ..addAll((data['bannerUrls'] as List? ?? const []).whereType<String>());
+      if (_bannerUrls.isEmpty && data['bannerUrl'] is String && (data['bannerUrl'] as String).isNotEmpty) {
+        _bannerUrls.add(data['bannerUrl'] as String);
+      }
+      if (data['weeklyHours'] is Map) {
+        _weeklyHours
+          ..clear()
+          ..addEntries((data['weeklyHours'] as Map).entries.map((entry) =>
+            MapEntry(entry.key.toString(), Map<String, dynamic>.from(entry.value as Map))));
+      }
       setState(() => _loaded = true);
     } on ApiException catch (error) {
       if (mounted) setState(() => _error = error.message);
     } finally {
       if (mounted) setState(() => _loading = false);
     }
+  }
+
+  Future<void> _pickBanners() async {
+    final remaining = 10 - _bannerUrls.length - _selectedBanners.length;
+    if (remaining <= 0) return;
+    final images = await _imagePicker.pickMultiImage(imageQuality: 85);
+    if (!mounted || images.isEmpty) return;
+    setState(() => _selectedBanners.addAll(images.take(remaining)));
   }
 
   Future<void> _save() async {
@@ -76,9 +114,18 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
       _error = null;
     });
     try {
-      await ref
-          .read(apiClientProvider)
-          .request<void>(
+      final client = ref.read(apiClientProvider);
+      if (_selectedBanners.isNotEmpty) {
+        final formData = FormData();
+        for (final image in _selectedBanners) {
+          formData.files.add(MapEntry('files', await MultipartFile.fromFile(image.path, filename: image.name)));
+        }
+        final response = await client.dio.post<List<dynamic>>('/uploads/images', data: formData);
+        final uploaded = (response.data ?? const []).map((item) => Map<String, dynamic>.from(item as Map)['url'] as String).toList();
+        _bannerUrls.addAll(uploaded);
+        _selectedBanners.clear();
+      }
+      await client.request<void>(
             method: 'PATCH',
             path: '/shops/${widget.shopId}',
             data: {
@@ -86,6 +133,9 @@ class _ShopProfileScreenState extends ConsumerState<ShopProfileScreen> {
                 entry.key: entry.key == 'lowStockThreshold'
                     ? int.parse(entry.value.text)
                     : entry.value.text.trim(),
+              'bannerUrls': _bannerUrls,
+              'bannerUrl': _bannerUrls.isEmpty ? '' : _bannerUrls.first,
+              'weeklyHours': _weeklyHours,
             },
             parser: (_) {},
           );
