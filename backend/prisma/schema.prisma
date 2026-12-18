@@ -207,6 +207,7 @@ model Shop {
   merchantCodeProvider String?
   region            String
   returnPolicy      String?
+  deliveryFee       Int                   @default(0)
   sellerType        SellerType            @default(RETAIL_SHOP)
   shopPhone         String
   whatsappPhone     String?

@@ -113,6 +113,10 @@ export class CreateShopDto {
   returnPolicy?: string;
 
   @IsOptional()
+  @IsNumber()
+  deliveryFee?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(50)
   payoutProvider?: string;

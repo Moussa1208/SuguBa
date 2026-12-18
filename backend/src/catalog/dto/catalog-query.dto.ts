@@ -25,8 +25,11 @@ export class CatalogQueryDto {
   @IsOptional() @IsNumber() @Min(0)
   maxPrice?: number;
 
-  @IsOptional() @IsIn(['recommended', 'newest', 'name', 'price_asc', 'price_desc'])
-  sort?: 'recommended' | 'newest' | 'name' | 'price_asc' | 'price_desc';
+  @IsOptional() @IsIn(['recommended', 'newest', 'name', 'price_asc', 'price_desc', 'best_selling', 'promotions'])
+  sort?: 'recommended' | 'newest' | 'name' | 'price_asc' | 'price_desc' | 'best_selling' | 'promotions';
+
+  @IsOptional() @IsNumber() @Min(1)
+  minRating?: number;
 
   @IsOptional() @IsInt() @Min(1)
   page?: number = 1;

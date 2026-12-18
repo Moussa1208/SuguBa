@@ -118,6 +118,12 @@ export class UpdateShopDto {
   returnPolicy?: string;
 
   @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(10000000)
+  deliveryFee?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(50)
   payoutProvider?: string;

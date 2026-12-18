@@ -165,7 +165,7 @@ export class ShopsService {
       select: {
         id: true, name: true, description: true, region: true, neighborhood: true,
         shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
-        lowStockThreshold: true,
+        deliveryFee: true, lowStockThreshold: true,
       },
     });
   }
@@ -257,6 +257,7 @@ export class ShopsService {
           isVerified: false,
           openingHours: dto.openingHours ?? null,
           returnPolicy: dto.returnPolicy ?? null,
+          deliveryFee: dto.deliveryFee ?? 0,
           payoutProvider: dto.payoutProvider ?? null,
           payoutPhone: dto.payoutPhone ?? null,
           merchantCode: dto.merchantCode?.trim() || null,
@@ -322,6 +323,7 @@ export class ShopsService {
       publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       openingHours: dto.openingHours,
       returnPolicy: dto.returnPolicy,
+      deliveryFee: dto.deliveryFee,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
       merchantCode: dto.merchantCode === undefined ? undefined : dto.merchantCode.trim() || null,

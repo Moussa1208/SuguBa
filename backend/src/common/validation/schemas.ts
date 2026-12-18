@@ -152,6 +152,7 @@ export const createShopSchema = z.object({
   email: z.string().trim().email().max(128).optional().or(z.literal('')),
   openingHours: z.string().trim().max(200).optional().or(z.literal('')),
   returnPolicy: z.string().trim().max(500).optional().or(z.literal('')),
+  deliveryFee: z.coerce.number().int().min(0).max(10000000).optional().default(0),
   payoutProvider: z.string().trim().max(50).optional().or(z.literal('')),
   payoutPhone: z.string().trim().max(30).optional().or(z.literal('')),
   merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
@@ -432,7 +433,8 @@ export const catalogQuerySchema = z.object({
   region: z.string().trim().max(100).optional(),
   minPrice: z.coerce.number().min(0).max(100000000).optional(),
   maxPrice: z.coerce.number().min(0).max(100000000).optional(),
-  sort: z.enum(['recommended', 'newest', 'name', 'price_asc', 'price_desc']).default('recommended'),
+  sort: z.enum(['recommended', 'newest', 'name', 'price_asc', 'price_desc', 'best_selling', 'promotions']).default('recommended'),
+  minRating: z.coerce.number().int().min(1).max(5).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   inStockOnly: z

@@ -54,6 +54,7 @@ export class CatalogService {
         id: true, name: true, slug: true, description: true, logoUrl: true,
         bannerUrl: true, neighborhood: true, region: true, isVerified: true,
         shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
+        deliveryFee: true,
         shop_categories: {
           orderBy: { name: 'asc' },
           select: {
@@ -68,7 +69,27 @@ export class CatalogService {
       },
     });
     if (!shop) throw new NotFoundException('Boutique publique introuvable.');
-    return shop;
+    const now = new Date();
+    const [rating, reviews, promotions] = await Promise.all([
+      this.prisma.productReview.aggregate({ where: { product: { shopId: id, isPublished: true } }, _avg: { rating: true }, _count: { _all: true } }),
+      this.prisma.productReview.findMany({
+        where: { product: { shopId: id, isPublished: true } },
+        include: { user: { select: { name: true } }, product: { select: { name: true } } },
+        orderBy: { updatedAt: 'desc' }, take: 8,
+      }),
+      this.prisma.promotion.findMany({
+        where: { shopId: id, scope: 'SHOP', status: 'ACTIVE', startsAt: { lte: now }, endsAt: { gt: now } },
+        select: { id: true, name: true, description: true, discountType: true, discountValue: true, productIds: true, startsAt: true, endsAt: true },
+        orderBy: { startsAt: 'desc' },
+      }),
+    ]);
+    return {
+      ...shop,
+      ratingAverage: rating._avg.rating === null ? null : Number(rating._avg.rating.toFixed(1)),
+      ratingCount: rating._count._all,
+      reviews,
+      promotions,
+    };
   }
 
   async publicProducts(query: CatalogQueryDto) {
@@ -109,6 +130,16 @@ export class CatalogService {
       ];
     }
 
+    if (query.minRating !== undefined) where.reviews = { some: { rating: { gte: query.minRating } } };
+
+    if (query.sort === 'promotions' && query.shopId) {
+      const now = new Date();
+      const promotions = await this.prisma.promotion.findMany({ where: { shopId: query.shopId, scope: 'SHOP', status: 'ACTIVE', startsAt: { lte: now }, endsAt: { gt: now } }, select: { productIds: true } });
+      const appliesToAll = promotions.some((promotion) => promotion.productIds.length === 0);
+      const productIds = [...new Set(promotions.flatMap((promotion) => promotion.productIds))];
+      if (!appliesToAll) where.id = { in: productIds };
+    }
+
     if (query.inStockOnly) {
       where.variants = {
         some: { stockQty: { gt: 0 } },
@@ -133,7 +164,9 @@ export class CatalogService {
     const orderBy: Prisma.ProductOrderByWithRelationInput =
       sort === 'name'
         ? { name: 'asc' }
-        : { createdAt: 'desc' };
+        : sort === 'best_selling'
+          ? { orderItems: { _count: 'desc' } }
+          : { createdAt: 'desc' };
 
     if (sort === 'price_asc' || sort === 'price_desc') {
       const [allItems, total] = await Promise.all([
