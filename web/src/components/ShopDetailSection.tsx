@@ -93,6 +93,13 @@ export default function ShopDetailSection({
                 <h1>{shop.name} {shop.isVerified && <span className="shop-verified">● Boutique vérifiée</span>}</h1>
                 <div className="shop-profile-tags"><span>{shop.region}</span><span>{shop.neighborhood}</span><span>{shop.openingHours || 'Horaires à confirmer'}</span></div>
                 <p>{shop.description || 'Découvrez les produits proposés par cette boutique locale.'}</p>
+                {shop.weeklyHours && <div className="shop-weekly-hours-public">
+                  <strong>Horaires d’ouverture</strong>
+                  {Object.entries(shop.weeklyHours).map(([day, hours]) => <div key={day}>
+                    <span>{({ monday: 'Lundi', tuesday: 'Mardi', wednesday: 'Mercredi', thursday: 'Jeudi', friday: 'Vendredi', saturday: 'Samedi', sunday: 'Dimanche' } as Record<string, string>)[day] ?? day}</span>
+                    <span>{hours.closed ? 'Fermé' : hours.intervals.map((interval) => `${interval.open} – ${interval.close}`).join(' / ')}</span>
+                  </div>)}
+                </div>}
               </div>
               <div className="shop-banner-actions">
                 <button type="button" className="shop-follow-button" onClick={() => onFollow(shop.id)}>{followed.has(shop.id) ? '✓ Boutique suivie' : '+ Suivre la boutique'}</button>
