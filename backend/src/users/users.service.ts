@@ -275,20 +275,26 @@ export class UsersService {
       if (permissions.some((code) => !catalog.some((entry) => entry.code === code))) {
         throw new BadRequestException('Permission inconnue.');
       }
-      if ([...unavailablePermissions].some((code) => permissions.includes(code))) {
-        throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
-      }
       const previous = await tx.rolePermission.findMany({
         where: { roleCode: role },
         select: { permissionCode: true },
       });
+      // Subscription permissions are intentionally deferred. Preserve their current
+      // role-level state while allowing all other permissions to be updated.
+      const preservedUnavailable = previous
+        .map((item) => item.permissionCode)
+        .filter((code) => unavailablePermissions.has(code));
+      const nextPermissions = [
+        ...permissions.filter((code) => !unavailablePermissions.has(code)),
+        ...preservedUnavailable,
+      ];
       await tx.rolePermission.deleteMany({ where: { roleCode: role } });
-      if (permissions.length) {
+      if (nextPermissions.length) {
         await tx.rolePermission.createMany({
-          data: permissions.map((permissionCode) => ({ roleCode: role, permissionCode })),
+          data: nextPermissions.map((permissionCode) => ({ roleCode: role, permissionCode })),
         });
       }
-      const next = [...permissions].sort();
+      const next = [...nextPermissions].sort();
       this.logger.log(
         `Role permissions updated by ${actor.id} for ${role}: ${JSON.stringify({
           before: previous.map((item) => item.permissionCode).sort(),
@@ -348,14 +354,19 @@ export class UsersService {
           }
         }
       }
-      if ([...unavailablePermissions].some((code) => selected.has(code) !== current.has(code))) {
-        throw new BadRequestException('La gestion des permissions d’abonnement n’est pas encore disponible.');
+      // Subscription permissions are intentionally deferred. Ignore incoming
+      // changes for these codes and retain each user's effective current state.
+      const effectiveSelected = new Set(
+        [...selected].filter((code) => !unavailablePermissions.has(code)),
+      );
+      for (const code of unavailablePermissions) {
+        if (current.has(code)) effectiveSelected.add(code);
       }
       const beforePermissions = [...current].sort();
-      const afterPermissions = [...selected].sort();
+      const afterPermissions = [...effectiveSelected].sort();
       const overrides = catalog
-        .filter((entry) => selected.has(entry.code) !== base.has(entry.code))
-        .map((entry) => ({ userId: id, permissionCode: entry.code, allowed: selected.has(entry.code) }));
+        .filter((entry) => effectiveSelected.has(entry.code) !== base.has(entry.code))
+        .map((entry) => ({ userId: id, permissionCode: entry.code, allowed: effectiveSelected.has(entry.code) }));
       await tx.userPermission.deleteMany({ where: { userId: id } });
       if (overrides.length) await tx.userPermission.createMany({ data: overrides });
       await tx.adminPermissionAudit.create({ data: {

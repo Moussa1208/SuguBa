@@ -831,3 +831,255 @@ describe('COD cash collection reconciliation integrity', () => {
     );
   });
 });
+
+
+describe('COD cash collection reconciliation workflow metadata', () => {
+  const admin = { id: 'admin-1', phone: null, role: Role.ADMIN };
+  const now = new Date('2026-12-01T10:00:00.000Z');
+  const amount = (value: number) => new Prisma.Decimal(value);
+
+  const makeRemittedCollection = (overrides: Record<string, unknown> = {}) => {
+    const verifyJournal = [
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'DRIVER_CASH_HELD', direction: 'DEBIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'MERCHANT_PENDING', direction: 'CREDIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-verify:collection-1', type: 'CASH_COLLECTION', account: 'PLATFORM_PENDING', direction: 'CREDIT', amount: amount(1000), currency: 'XOF' },
+    ];
+    const remitJournal = [
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'CASH_BANK', direction: 'DEBIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'DRIVER_CASH_HELD', direction: 'CREDIT', amount: amount(5000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_PENDING', direction: 'DEBIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'MERCHANT_AVAILABLE', direction: 'CREDIT', amount: amount(4000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_PENDING', direction: 'DEBIT', amount: amount(1000), currency: 'XOF' },
+      { journalId: 'cod-remit:collection-1', type: 'CASH_REMITTANCE', account: 'PLATFORM_EARNED', direction: 'CREDIT', amount: amount(1000), currency: 'XOF' },
+    ];
+    return {
+      id: 'collection-1',
+      orderId: 'order-1',
+      status: 'REMITTED',
+      createdAt: now,
+      currency: 'XOF',
+      expectedAmount: amount(5000),
+      collectedAmount: amount(5000),
+      remittedAmount: amount(5000),
+      declaredAt: now,
+      verifiedAt: now,
+      verifiedById: admin.id,
+      remittedAt: now,
+      receivedById: admin.id,
+      disputedAt: null,
+      disputedById: null,
+      adjustments: [],
+      order: {
+        status: 'DELIVERED',
+        paymentMethod: 'CASH_ON_DELIVERY',
+        totalAmount: amount(5000),
+        paidAt: now,
+        shop: { name: 'Boutique test' },
+        commission: {
+          netMerchantAmount: amount(4000),
+          netPlatformAmount: amount(1000),
+        },
+      },
+      driver: { id: 'driver-1', name: 'Livreur test' },
+      ledgerEntries: [...verifyJournal, ...remitJournal],
+      ...overrides,
+    };
+  };
+
+  const reconcile = async (collection: Record<string, any>) => {
+    const prisma = {
+      cashCollection: {
+        findMany: jest.fn().mockResolvedValue([collection]),
+        count: jest.fn().mockResolvedValue(1),
+      },
+      $transaction: jest.fn().mockResolvedValue([[collection], 1]),
+    };
+    const service = new DeliveryService(prisma as unknown as PrismaService);
+    return service.reconcileCashCollections(admin, {});
+  };
+
+  it('accepts a fully remitted COD collection with complete workflow metadata and exact journals', async () => {
+    const result = await reconcile(makeRemittedCollection());
+    expect(result.items[0].isConsistent).toBe(true);
+    expect(result.items[0].findings).toEqual([]);
+  });
+
+  it('flags missing declaration, verification and remittance actors or timestamps', async () => {
+    const collection = makeRemittedCollection({
+      declaredAt: null,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain('Date de déclaration de la collecte absente.');
+    expect(result.items[0].findings).toContain('Traçabilité de vérification incomplète : date ou administrateur absent.');
+    expect(result.items[0].findings).toContain('Traçabilité de remise incomplète : date ou réceptionnaire absent.');
+  });
+
+  it('flags a verified or remitted collection attached to an order that is not delivered', async () => {
+    const collection = makeRemittedCollection({
+      order: { ...makeRemittedCollection().order, status: 'CANCELLED' },
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une collecte déclarée ou traitée est associée à une commande qui n’est pas livrée.',
+    );
+  });
+
+  it('flags collection and adjustment currencies that do not use XOF', async () => {
+    const collection = makeRemittedCollection({
+      currency: 'EUR',
+      adjustments: [{ amount: amount(500), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain('La collecte utilise une devise différente du FCFA (XOF).');
+    expect(result.items[0].findings).toContain('Une régularisation utilise une devise incohérente avec la collecte.');
+  });
+
+  it('flags declaration data attached to a PENDING collection', async () => {
+    const collection = makeRemittedCollection({
+      status: 'PENDING',
+      collectedAmount: amount(0),
+      remittedAmount: amount(0),
+      adjustments: [{ amount: amount(1000), currency: 'XOF', createdAt: now }],
+      declaredAt: now,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une collecte en attente contient déjà des données de déclaration.',
+    );
+    expect(result.items[0].findings).toContain(
+      'Une collecte en attente contient des régularisations interdites.',
+    );
+  });
+
+  it('flags a PARTIAL collection whose collected amount has reached the expected amount', async () => {
+    const collection = makeRemittedCollection({
+      status: 'PARTIAL',
+      remittedAmount: amount(0),
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le montant d’une collecte partielle doit être strictement compris entre zéro et le montant attendu.',
+    );
+  });
+
+  it('flags a DISPUTED collection without dispute date and administrator', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DISPUTED',
+      collectedAmount: amount(2000),
+      remittedAmount: amount(0),
+      disputedAt: null,
+      disputedById: null,
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Traçabilité du litige incomplète : date ou administrateur absent.',
+    );
+  });
+
+  it('flags a DECLARED collection whose collected amount is below the expected amount', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DECLARED',
+      collectedAmount: amount(4500),
+      remittedAmount: amount(0),
+      verifiedAt: null,
+      verifiedById: null,
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le montant déclaré ne correspond pas au montant attendu pour ce statut.',
+    );
+  });
+
+  it('flags verification metadata before the collection reaches VERIFIED', async () => {
+    const collection = makeRemittedCollection({
+      status: 'DECLARED',
+      verifiedAt: now,
+      verifiedById: admin.id,
+      remittedAmount: amount(0),
+      remittedAt: null,
+      receivedById: null,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: [],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Des métadonnées de vérification existent avant le statut VERIFIED.',
+    );
+  });
+
+  it('flags remittance metadata before the collection reaches REMITTED', async () => {
+    const collection = makeRemittedCollection({
+      status: 'VERIFIED',
+      remittedAmount: amount(0),
+      remittedAt: now,
+      receivedById: admin.id,
+      order: { ...makeRemittedCollection().order, paidAt: null },
+      ledgerEntries: makeRemittedCollection().ledgerEntries.slice(0, 3),
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Des métadonnées de remise existent avant le statut REMITTED.',
+    );
+  });
+
+  it.each([
+    ['négatif', -100],
+    ['nul', 0],
+    ['non entier', 100.5],
+  ])('flags an adjustment with an invalid %s amount during reconciliation', async (_label, invalidAmount) => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(invalidAmount as number), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Une régularisation contient un montant nul, négatif ou non entier.',
+    );
+  });
+
+  it('flags adjustments that erase the original driver declaration', async () => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(5000), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'La déclaration initiale doit rester positive après déduction des régularisations.',
+    );
+  });
+
+  it('flags adjustment totals that exceed the collected amount', async () => {
+    const collection = makeRemittedCollection({
+      adjustments: [{ amount: amount(6000), currency: 'XOF', createdAt: now }],
+    });
+    const result = await reconcile(collection);
+    expect(result.items[0].findings).toContain(
+      'Le cumul des régularisations dépasse le montant collecté.',
+    );
+  });
+
+});

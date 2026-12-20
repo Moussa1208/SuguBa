@@ -31,6 +31,8 @@ model User {
   driverLocationUpdatedAt DateTime?
   favorites           Favorite[]
   reviews             Review[]
+  shopFollows         ShopFollow[]
+  productReviews      ProductReview[]
   customerOrders      Order[]            @relation("CustomerOrders")
   recordedCodRefunds  CodRefund[]        @relation("CodRefundRecorder")
   orderGroups         OrderGroup[]       @relation("CustomerOrderGroups")
@@ -191,6 +193,8 @@ model Shop {
   updatedAt         DateTime              @updatedAt
   addressLandmark   String?
   bannerUrl         String?
+  bannerUrls        String[]              @default([])
+  weeklyHours       Json?
   commune           String?
   email             String?
   isVerified        Boolean               @default(false)
@@ -207,6 +211,7 @@ model Shop {
   merchantCodeProvider String?
   region            String
   returnPolicy      String?
+  deliveryFee       Int                   @default(0)
   sellerType        SellerType            @default(RETAIL_SHOP)
   shopPhone         String
   whatsappPhone     String?
@@ -225,6 +230,7 @@ model Shop {
   documents         ShopDocument[]
   shop_categories   ShopCategory[]
   conversations     ShopConversation[]
+  followers         ShopFollow[]
   members           ShopMember[]
   user              User                  @relation(fields: [userId], references: [id], onDelete: Cascade)
 
@@ -371,6 +377,7 @@ model Product {
   shop           Shop             @relation(fields: [shopId], references: [id], onDelete: Cascade)
   favorites      Favorite[]
   reviews        Review[]
+  productReviews ProductReview[]
 
   @@unique([shopId, slug])
   @@index([shopId, isPublished])
@@ -525,6 +532,33 @@ model Favorite {
   @@id([userId, productId])
   @@index([userId, createdAt])
   @@map("favorites")
+}
+
+model ShopFollow {
+  userId    String
+  shopId    String
+  createdAt DateTime @default(now())
+  shop      Shop     @relation(fields: [shopId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, shopId])
+  @@index([shopId, createdAt])
+  @@map("shop_follows")
+}
+
+model ProductReview {
+  userId    String
+  productId String
+  rating    Int
+  comment   String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  product   Product  @relation(fields: [productId], references: [id], onDelete: Cascade)
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@id([userId, productId])
+  @@index([productId, rating])
+  @@map("product_reviews")
 }
 
 model ShopConversation {

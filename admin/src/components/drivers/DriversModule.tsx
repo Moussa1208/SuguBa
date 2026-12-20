@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import type { ReactNode } from 'react';
 import { apiRequest, downloadDriverDocument } from '../../services/api';
+import DriverFleetMap from './DriverFleetMap';
 type Driver = {
   id: string; name: string; phone: string | null; email?: string | null; username?: string | null;
   status: string; driverAvailable: boolean; driverLastLatitude: number | null;
@@ -14,8 +15,16 @@ type PaginatedDrivers = { items: Driver[]; total: number; page: number; limit: n
 type DriverDocument = { id: string; driverId: string; type: string; status: 'PENDING' | 'APPROVED' | 'REJECTED'; originalName: string; mimeType: string; size: number; createdAt: string; reviewedAt: string | null; reviewNote: string | null };
 const documentTypeLabels: Record<string, string> = { IDENTITY_CARD: 'Pièce d’identité', DRIVING_LICENSE: 'Permis de conduire', PROFILE_PHOTO: 'Photo du livreur', PROOF_OF_ADDRESS: 'Justificatif de domicile', VEHICLE_DOCUMENT: 'Document du véhicule', OTHER: 'Autre document' };
 const documentStatusLabels: Record<string, string> = { PENDING: 'À examiner', APPROVED: 'Validé', REJECTED: 'Refusé' };
+const driverAuditLabels: Record<string, string> = {
+  DRIVER_SUSPENDED: 'Compte suspendu',
+  DRIVER_REACTIVATED: 'Compte activé ou réactivé',
+  AVAILABILITY_CHANGED: 'Disponibilité modifiée',
+  ADMIN_AVAILABILITY_OVERRIDE: 'Disponibilité modifiée par un administrateur',
+  DOCUMENT_APPROVED: 'Document validé',
+  DOCUMENT_REJECTED: 'Document refusé',
+};
 
-type Props = { search: string; canManageAvailability: boolean };
+type Props = { search: string; canManageAvailability: boolean; canViewDriverLocations: boolean };
 
 const statusLabels: Record<string, string> = {
   ACTIVE: 'Actif',
@@ -34,7 +43,7 @@ function formatDate(value?: string) {
   }).format(date);
 }
 
-export default function DriversModule({ search, canManageAvailability }: Props) {
+export default function DriversModule({ search, canManageAvailability, canViewDriverLocations }: Props) {
   const [drivers, setDrivers] = useState<Driver[]>([]);
   const [total, setTotal] = useState(0);
   const [page, setPage] = useState(1);
@@ -44,6 +53,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
   const [documentsLoading, setDocumentsLoading] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [activeView, setActiveView] = useState<'management' | 'fleet'>('management');
 
   const loadDrivers = useCallback(async () => {
     setLoading(true);
@@ -123,9 +133,9 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
 
   const changeDriverStatus = async () => {
     if (!selected) return;
-    const status = selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
+    const status = selected.status === 'PENDING' || selected.status === 'SUSPENDED' ? 'ACTIVE' : 'SUSPENDED';
     const reason = window.prompt(
-      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : 'Motif obligatoire de réactivation :',
+      status === 'SUSPENDED' ? 'Motif obligatoire de suspension :' : selected.status === 'PENDING' ? 'Motif obligatoire de validation et d’activation :' : 'Motif obligatoire de réactivation :',
     )?.trim();
     if (!reason) return;
     if (reason.length < 5) {
@@ -177,6 +187,22 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
 
   return (
     <div className="drivers-page">
+      <header className="drivers-page-heading">
+        <div><p className="small-label">Espace opérationnel</p><h2>Gestion des livreurs</h2><p>Administrez les comptes, les disponibilités et les dossiers des livreurs.</p></div>
+        <nav className="drivers-view-switch" aria-label="Espaces livreurs">
+          <button type="button" className={`drivers-view-tab ${activeView === 'management' ? 'active' : ''}`} aria-current={activeView === 'management' ? 'page' : undefined} onClick={() => setActiveView('management')}>
+            <span className="drivers-view-tab-icon" aria-hidden="true">▤</span>
+            <span className="drivers-view-tab-copy"><strong>Gestion</strong><small>Comptes et dossiers</small></span>
+            <span className="drivers-view-tab-arrow" aria-hidden="true">↗</span>
+          </button>
+          {canViewDriverLocations && <button type="button" className={`drivers-view-tab ${activeView === 'fleet' ? 'active' : ''}`} aria-current={activeView === 'fleet' ? 'page' : undefined} onClick={() => setActiveView('fleet')}>
+            <span className="drivers-view-tab-icon" aria-hidden="true">⌖</span>
+            <span className="drivers-view-tab-copy"><strong>Suivi GPS</strong><small>Position de la flotte</small></span>
+            <span className="drivers-view-tab-arrow" aria-hidden="true">↗</span>
+          </button>}
+        </nav>
+      </header>
+      {activeView === 'fleet' && canViewDriverLocations ? <DriverFleetMap /> : <>
       <section className="drivers-overview" aria-label="Indicateurs des livreurs affichés">
         <div className="drivers-overview-heading">
           <div><p className="small-label">Vue opérationnelle</p><h3>État de la flotte</h3></div>
@@ -247,9 +273,9 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
                 <button
                   className="ghost-btn"
                   onClick={() => void changeDriverStatus()}
-                  disabled={selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
+                  disabled={selected.status !== 'PENDING' && selected.status !== 'ACTIVE' && selected.status !== 'SUSPENDED'}
                 >
-                  {selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
+                  {selected.status === 'PENDING' ? 'Valider et activer' : selected.status === 'SUSPENDED' ? 'Réactiver le compte' : 'Suspendre le compte'}
                 </button>
               )}
             </div>
@@ -272,9 +298,25 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
               )) : <p>Aucune livraison affectée enregistrée.</p>}
               <h4>Historique des actions</h4>
               {selected.driverAudits?.length ? selected.driverAudits.map((audit) => (
-                <p key={audit.id}>{audit.action} · {audit.actor.name} · {formatDate(audit.createdAt)}</p>
+                <article className="driver-audit-row" key={audit.id}>
+                  <span className="driver-audit-marker" aria-hidden="true" />
+                  <div>
+                    <strong>{driverAuditLabels[audit.action] || audit.action.replace(/_/g, ' ').toLowerCase()}</strong>
+                    <small>{audit.actor.name} · {formatDate(audit.createdAt)}</small>
+                  </div>
+                </article>
               )) : <p>Aucune action spécifique enregistrée.</p>}
-              <h4>Documents justificatifs</h4>
+              <div className="driver-documents-heading">
+                <div><h4>Documents justificatifs</h4><p>Suivi des pièces transmises et de leur examen administratif.</p></div>
+                <span>{documents.length} document(s)</span>
+              </div>
+              {!documentsLoading && documents.length > 0 && (
+                <div className="driver-document-summary" aria-label="Synthèse des documents">
+                  <article><strong>{documents.filter((document) => document.status === 'APPROVED').length}</strong><span>Validés</span></article>
+                  <article><strong>{documents.filter((document) => document.status === 'PENDING').length}</strong><span>À examiner</span></article>
+                  <article><strong>{documents.filter((document) => document.status === 'REJECTED').length}</strong><span>Refusés</span></article>
+                </div>
+              )}
               {documentsLoading ? <p>Chargement des documents…</p> : documents.length ? (
                 <div className="driver-documents-list">
                   {documents.map((document) => (
@@ -302,6 +344,7 @@ export default function DriversModule({ search, canManageAvailability }: Props) 
         )}
       </section>
       </div>
+      </>}
     </div>
   );
 }
@@ -319,5 +362,6 @@ function EntityTitle({ title, subtitle }: { title: string; subtitle: string }) {
 }
 
 function Status({ active, label }: { active: boolean; label: string }) {
-  return <span className={`status-pill ${active ? 'active' : 'suspended'}`}>{label}</span>;
+  const tone = label === 'En attente' ? 'pending' : active ? 'active' : 'suspended';
+  return <span className={`status-pill ${tone}`}>{label}</span>;
 }

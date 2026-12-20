@@ -48,7 +48,7 @@ export class OrdersService {
     };
   }
 
-  async list(user: RequestUser, query: { page?: number; limit?: number; status?: string; customerOnly?: boolean; shopId?: string; q?: string }) {
+  async list(user: RequestUser, query: { page?: number; limit?: number; status?: string; customerOnly?: boolean; shopId?: string; driverId?: string; from?: string; to?: string; q?: string }) {
     if (((query.customerOnly && !query.shopId) || (!query.shopId && (user.role === Role.ADMIN || user.role === Role.DRIVER))) &&
         !hasPermission(user, PERMISSIONS.orders.view_order)) {
       throw new ForbiddenException('Permission manquante pour consulter les commandes.');
@@ -101,6 +101,15 @@ export class OrdersService {
     if (query.status) {
       where.status = query.status;
     }
+    if (query.driverId) {
+      where.driverId = query.driverId;
+    }
+    if (query.from || query.to) {
+      where.createdAt = {
+        ...(query.from ? { gte: new Date(`${query.from}T00:00:00.000Z`) } : {}),
+        ...(query.to ? { lte: new Date(`${query.to}T23:59:59.999Z`) } : {}),
+      };
+    }
     if (query.q) {
       where.AND = [{
         OR: [
@@ -114,7 +123,7 @@ export class OrdersService {
     const [items, total] = await Promise.all([
       this.prisma.order.findMany({
         where,
-        include: { items: true, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true } } },
+        include: { items: true, shop: { select: { id: true, name: true } }, customer: { select: { id: true, name: true } }, driver: { select: { id: true, name: true, phone: true, ...(user.role === Role.ADMIN && hasPermission(user, PERMISSIONS.users.view_user) ? { driverLastLatitude: true, driverLastLongitude: true, driverLocationUpdatedAt: true } : {}) } } },
         orderBy: { createdAt: 'desc' },
         skip: (page - 1) * limit,
         take: limit,

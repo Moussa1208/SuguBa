@@ -15,6 +15,18 @@ import { CreateShopMemberDto, UpdateShopMemberDto } from './dto/shop-member.dto'
 import { isShopPublic, publicShopWhere } from '../common/shop-availability';
 import { NotificationDeliveryService } from '../notifications/notification-delivery.service';
 
+function normalizeBannerUrl(value: string | null | undefined): string | null {
+  if (!value) return null;
+  const trimmed = value.trim();
+  const markdownLink = trimmed.match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
+  return markdownLink ? markdownLink[2] : trimmed;
+}
+
+function normalizeBannerUrls(urls: string[] | undefined, fallback?: string | null): string[] {
+  const values = urls ?? (fallback ? [fallback] : []);
+  return values.map((url) => normalizeBannerUrl(url)).filter((url): url is string => Boolean(url));
+}
+
 @Injectable()
 export class ShopsService {
   constructor(
@@ -165,7 +177,8 @@ export class ShopsService {
       select: {
         id: true, name: true, description: true, region: true, neighborhood: true,
         shopPhone: true, whatsappPhone: true, openingHours: true, returnPolicy: true,
-        lowStockThreshold: true,
+        bannerUrl: true, bannerUrls: true, weeklyHours: true,
+        deliveryFee: true, lowStockThreshold: true,
       },
     });
   }
@@ -241,7 +254,9 @@ export class ShopsService {
           slug,
           description: dto.description ?? null,
           logoUrl: dto.logoUrl ?? null,
-          bannerUrl: dto.bannerUrl ?? null,
+          bannerUrl: dto.bannerUrl ?? dto.bannerUrls?.[0] ?? null,
+          bannerUrls: dto.bannerUrls ?? (dto.bannerUrl ? [dto.bannerUrl] : []),
+          weeklyHours: dto.weeklyHours as unknown as Prisma.InputJsonValue | undefined,
           sellerType: dto.sellerType ?? SellerType.RETAIL_SHOP,
           region: dto.region,
           commune: dto.commune ?? null,
@@ -257,6 +272,7 @@ export class ShopsService {
           isVerified: false,
           openingHours: dto.openingHours ?? null,
           returnPolicy: dto.returnPolicy ?? null,
+          deliveryFee: dto.deliveryFee ?? 0,
           payoutProvider: dto.payoutProvider ?? null,
           payoutPhone: dto.payoutPhone ?? null,
           merchantCode: dto.merchantCode?.trim() || null,
@@ -302,7 +318,9 @@ export class ShopsService {
       slug: dto.slug,
       description: dto.description,
       logoUrl: dto.logoUrl,
-      bannerUrl: dto.bannerUrl,
+      bannerUrl: dto.bannerUrls !== undefined ? (dto.bannerUrls[0] ?? null) : dto.bannerUrl,
+      bannerUrls: dto.bannerUrls,
+      weeklyHours: dto.weeklyHours as unknown as Prisma.InputJsonValue | undefined,
       sellerType: dto.sellerType,
       region: dto.region,
       commune: dto.commune,
@@ -322,6 +340,7 @@ export class ShopsService {
       publishedById: dto.isPublished === true ? currentUser.id : dto.isPublished === false || dto.isVerified === false ? null : undefined,
       openingHours: dto.openingHours,
       returnPolicy: dto.returnPolicy,
+      deliveryFee: dto.deliveryFee,
       payoutProvider: dto.payoutProvider,
       payoutPhone: dto.payoutPhone,
       merchantCode: dto.merchantCode === undefined ? undefined : dto.merchantCode.trim() || null,

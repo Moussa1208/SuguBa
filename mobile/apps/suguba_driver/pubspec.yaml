@@ -10,6 +10,7 @@ dependencies:
   flutter_riverpod: ^2.6.1
   file_picker: ^10.3.7
   dio: ^5.8.0+1
+  geolocator: ^14.0.2
   suguba_shared:
     path: ../../packages/suguba_shared
 dev_dependencies:

@@ -34,6 +34,9 @@ class CashCollectionsScreen extends ConsumerStatefulWidget {
 
 class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
   bool _loading = true;
+  bool _loadingMore = false;
+  int _page = 1;
+  int _totalPages = 1;
   String? _error;
   List<_DriverCashCollection> _items = const [];
 
@@ -60,22 +63,50 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
     _ => Theme.of(context).colorScheme.primary,
   };
 
-  Future<void> _load() async {
-    setState(() { _loading = true; _error = null; });
+  Future<void> _load({bool loadMore = false}) async {
+    if (_loadingMore || (loadMore && _page >= _totalPages)) return;
+    final requestedPage = loadMore ? _page + 1 : 1;
+    if (loadMore) {
+      setState(() => _loadingMore = true);
+    } else {
+      setState(() { _loading = true; _error = null; });
+    }
     try {
       final result = await ref.read(driverApiClientProvider).request<Map<String, dynamic>>(
         path: '/delivery/orders/cash-collections/mine',
-        queryParameters: const {'page': 1, 'limit': 100},
+        queryParameters: {'page': requestedPage, 'limit': 20},
         parser: (data) => Map<String, dynamic>.from(data as Map),
       );
       final items = (result['items'] as List? ?? const [])
         .map((row) => _DriverCashCollection.fromJson(Map<String, dynamic>.from(row as Map)))
         .toList();
-      if (mounted) setState(() => _items = items);
+      final pagination = Map<String, dynamic>.from(result['pagination'] as Map? ?? const {});
+      if (mounted) {
+        setState(() {
+          _items = loadMore ? [..._items, ...items] : items;
+          _page = requestedPage;
+          _totalPages = (pagination['totalPages'] as num?)?.toInt() ?? requestedPage;
+        });
+      }
     } catch (error) {
-      if (mounted) setState(() => _error = error.toString());
+      if (mounted) {
+        setState(() => _error = error.toString());
+        if (loadMore) {
+          ScaffoldMessenger.of(context).showSnackBar(
+            const SnackBar(content: Text('Impossible de charger les collectes suivantes.')),
+          );
+        }
+      }
     } finally {
-      if (mounted) setState(() => _loading = false);
+      if (mounted) {
+        setState(() {
+          if (loadMore) {
+            _loadingMore = false;
+          } else {
+            _loading = false;
+          }
+        });
+      }
     }
   }
 
@@ -152,9 +183,30 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
               Icon(Icons.payments_outlined, size: 48),
               Text('Aucune collecte COD ne vous est affectée pour le moment.', textAlign: TextAlign.center),
             ])
-          : ListView.separated(padding: const EdgeInsets.all(16), itemCount: _items.length,
+          : ListView.separated(
+              padding: const EdgeInsets.all(16),
+              itemCount: _items.length + (_page < _totalPages ? 1 : 0),
               separatorBuilder: (_, _) => const SizedBox(height: 10),
               itemBuilder: (context, index) {
+                if (index >= _items.length) {
+                  return Center(
+                    child: OutlinedButton(
+                      onPressed: _loadingMore ? null : () => _load(loadMore: true),
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 40),
+                        padding: const EdgeInsets.symmetric(horizontal: 16),
+                        visualDensity: VisualDensity.compact,
+                      ),
+                      child: _loadingMore
+                          ? const SizedBox(
+                              width: 16,
+                              height: 16,
+                              child: CircularProgressIndicator(strokeWidth: 2),
+                            )
+                          : const Text('Charger plus de collectes'),
+                    ),
+                  );
+                }
                 final item = _items[index];
                 final canDeclare = item.status == 'PENDING' && item.orderStatus == 'DELIVERED';
                 final color = _color(item.status);
@@ -174,9 +226,19 @@ class _CashCollectionsScreenState extends ConsumerState<CashCollectionsScreen> {
                     ]),
                     if (canDeclare) ...[
                       const SizedBox(height: 12),
-                      SizedBox(width: double.infinity, child: FilledButton.icon(
-                        onPressed: () => _declare(item), icon: const Icon(Icons.payments_outlined),
-                        label: const Text('Déclarer les espèces'))),
+                      Align(
+                        alignment: Alignment.centerLeft,
+                        child: FilledButton.icon(
+                          onPressed: () => _declare(item),
+                          style: FilledButton.styleFrom(
+                            minimumSize: const Size(0, 44),
+                            padding: const EdgeInsets.symmetric(horizontal: 14),
+                            visualDensity: VisualDensity.compact,
+                          ),
+                          icon: const Icon(Icons.payments_outlined, size: 18),
+                          label: const Text('Déclarer les espèces'),
+                        ),
+                      ),
                     ] else if (item.status == 'PENDING')
                       const Padding(padding: EdgeInsets.only(top: 10),
                         child: Text('La déclaration sera disponible après confirmation de la livraison.')),

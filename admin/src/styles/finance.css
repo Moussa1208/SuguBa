@@ -615,3 +615,15 @@
 .finance-module .commission-rate-form button{min-height:44px;max-width:100%;white-space:normal;line-height:1.35}
 @media(max-width:900px){.finance-module .commission-rate-form{grid-template-columns:repeat(2,minmax(0,1fr))}.finance-module .commission-rate-form button{grid-column:1/-1;justify-self:start}}
 @media(max-width:600px){.finance-module .commission-rate-form{grid-template-columns:minmax(0,1fr);padding:13px}.finance-module .commission-rate-form button{width:100%}}
+
+/* COD action controls: keep operational buttons compact and aligned. */
+.cash-action-card > button {
+  align-self: flex-start;
+  width: auto;
+  max-width: 100%;
+  min-height: 38px;
+  padding: 8px 12px;
+  font-size: .82rem;
+  line-height: 1.35;
+  white-space: normal;
+}

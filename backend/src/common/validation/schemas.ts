@@ -1,6 +1,12 @@
 import { z } from 'zod';
 import { BulkPricingMode, OrderStatus, PaymentMethod, Role, SellerType, ShopMemberRole } from '@prisma/client';
 
+export const imageUrlSchema = z.preprocess((value) => {
+  if (typeof value !== 'string') return value;
+  const markdownLink = value.trim().match(/^\[(.*?)\]\((https?:\/\/.*?)\)$/i);
+  return markdownLink ? markdownLink[2] : value;
+}, z.string().trim().url().max(500));
+
 export const objectIdSchema = z
   .string()
   .trim()
@@ -126,8 +132,18 @@ export const createShopSchema = z.object({
     .optional()
     .or(z.literal('')),
   description: z.string().trim().max(500).optional().or(z.literal('')),
-  logoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
-  bannerUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  logoUrl: imageUrlSchema.optional().or(z.literal('')),
+  bannerUrl: imageUrlSchema.optional().or(z.literal('')),
+  bannerUrls: z.array(imageUrlSchema).max(10).optional(),
+  weeklyHours: z.record(z.string(), z.object({
+    closed: z.boolean(),
+    intervals: z.array(z.object({
+      open: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+      close: z.string().regex(/^([01]\d|2[0-3]):[0-5]\d$/),
+    }).refine((range) => range.close > range.open, {
+      message: 'L’heure de fermeture doit être postérieure à l’heure d’ouverture.',
+    })).max(2),
+  })).optional(),
   sellerType: sellerTypeSchema.optional().default(SellerType.RETAIL_SHOP),
   region: z.string().trim().min(2).max(100),
   commune: z.string().trim().max(100).optional().or(z.literal('')),
@@ -152,6 +168,7 @@ export const createShopSchema = z.object({
   email: z.string().trim().email().max(128).optional().or(z.literal('')),
   openingHours: z.string().trim().max(200).optional().or(z.literal('')),
   returnPolicy: z.string().trim().max(500).optional().or(z.literal('')),
+  deliveryFee: z.coerce.number().int().min(0).max(10000000).optional().default(0),
   payoutProvider: z.string().trim().max(50).optional().or(z.literal('')),
   payoutPhone: z.string().trim().max(30).optional().or(z.literal('')),
   merchantCode: z.string().trim().max(100).optional().or(z.literal('')),
@@ -250,7 +267,7 @@ export const createProductSchema = z.object({
     .max(120)
     .regex(/^[a-z0-9-]+$/i, 'Le slug ne peut contenir que des lettres, chiffres et tirets.'),
   variants: z.array(variantSchema).min(1, 'Au moins une variante est requise.'),
-  images: z.array(z.object({ url: z.string().trim().url().max(500), position: z.coerce.number().int().min(0).default(0) })).optional(),
+  images: z.array(z.object({ url: imageUrlSchema, position: z.coerce.number().int().min(0).default(0) })).optional(),
 });
 
 export const updateProductSchema = z.object({
@@ -318,7 +335,20 @@ export const orderListQuerySchema = z.object({
   status: z.nativeEnum(OrderStatus).optional(),
   customerOnly: z.preprocess((value) => value === 'true' || value === true, z.boolean()).optional().default(false),
   shopId: z.string().uuid().optional(),
+  driverId: z.string().uuid().optional(),
+  from: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
+  to: z.string().regex(/^\d{4}-\d{2}-\d{2}$/).optional(),
   q: z.string().trim().max(100).optional(),
+}).superRefine((value, ctx) => {
+  if (value.from && Number.isNaN(Date.parse(`${value.from}T00:00:00.000Z`))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['from'], message: 'Date de début invalide.' });
+  }
+  if (value.to && Number.isNaN(Date.parse(`${value.to}T00:00:00.000Z`))) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'Date de fin invalide.' });
+  }
+  if (value.from && value.to && value.from > value.to) {
+    ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['to'], message: 'La date de fin doit être postérieure ou égale à la date de début.' });
+  }
 });
 
 export const dashboardQuerySchema = z.object({
@@ -351,7 +381,7 @@ export const createUserSchema = z.object({
   name: z.string().trim().min(2).max(100),
   role: z.nativeEnum(Role),
   status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).default('PENDING'),
-  photoUrl: z.string().trim().url().max(500).optional().or(z.literal('')),
+  photoUrl: imageUrlSchema.optional().or(z.literal('')),
 });
 
 export const updateUserSchema = z.object({
@@ -362,7 +392,7 @@ export const updateUserSchema = z.object({
   name: z.string().trim().min(2).max(100).optional(),
   role: z.nativeEnum(Role).optional(),
   status: z.enum(['ACTIVE', 'PENDING', 'SUSPENDED', 'REFUSED', 'DELETED']).optional(),
-  photoUrl: z.string().trim().url().max(500).nullable().optional().or(z.literal('')),
+  photoUrl: imageUrlSchema.nullable().optional().or(z.literal('')),
 }).refine((value) => Object.keys(value).length > 0, {
   message: 'Au moins un champ doit être modifié.',
 });
@@ -388,12 +418,24 @@ export const createCategorySchema = z.object({
   parentId: objectIdSchema.optional().nullable().or(z.literal('')),
 });
 
+export const productReviewSchema = z.object({
+  rating: z.coerce.number().int().min(1).max(5),
+  comment: z.string().trim().max(1000).optional().or(z.literal('')),
+});
+
 export const updateCategorySchema = createCategorySchema.partial().refine(
   (value) => Object.keys(value).length > 0,
   { message: 'Au moins un champ doit être modifié.' },
 );
 
 export const publicShopQuerySchema = z.object({
+  q: z.string().trim().max(100).optional().or(z.literal('')),
+  neighborhood: z.string().trim().max(100).optional(),
+  region: z.string().trim().max(100).optional(),
+  verifiedOnly: z
+    .preprocess((value) => value === 'true' || value === true, z.boolean())
+    .optional()
+    .default(false),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
 });
@@ -402,13 +444,23 @@ export const catalogQuerySchema = z.object({
   q: z.string().trim().max(100).optional().or(z.literal('')),
   categoryId: objectIdSchema.optional(),
   shopId: objectIdSchema.optional(),
+  shopCategoryId: objectIdSchema.optional(),
+  neighborhood: z.string().trim().max(100).optional(),
+  region: z.string().trim().max(100).optional(),
+  minPrice: z.coerce.number().min(0).max(100000000).optional(),
+  maxPrice: z.coerce.number().min(0).max(100000000).optional(),
+  sort: z.enum(['recommended', 'newest', 'name', 'price_asc', 'price_desc', 'best_selling', 'promotions']).default('recommended'),
+  minRating: z.coerce.number().int().min(1).max(5).optional(),
   page: z.coerce.number().int().min(1).default(1),
   pageSize: z.coerce.number().int().min(1).max(100).default(20),
   inStockOnly: z
     .preprocess((value) => value === 'true' || value === true, z.boolean())
     .optional()
     .default(false),
-});
+}).refine(
+  (value) => value.minPrice === undefined || value.maxPrice === undefined || value.minPrice <= value.maxPrice,
+  { message: 'Le prix minimum ne peut pas dépasser le prix maximum.' },
+);
 
 export type LoginInput = z.infer<typeof loginSchema>;
 export type CreateShopInput = z.infer<typeof createShopSchema>;
@@ -432,3 +484,4 @@ export type UpdateUserInput = z.infer<typeof updateUserSchema>;
 export type UserListQueryInput = z.infer<typeof userListQuerySchema>;
 export type CreateCategoryInput = z.infer<typeof createCategorySchema>;
 export type UpdateCategoryInput = z.infer<typeof updateCategorySchema>;
+export type ProductReviewInput = z.infer<typeof productReviewSchema>;

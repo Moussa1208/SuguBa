@@ -4,7 +4,7 @@ import type { CommissionRateSettings } from '../../types/finance.types';
 
 export default function CommissionForm({ onSaved }: { onSaved?: () => void }) {
   const [settings,setSettings]=useState<CommissionRateSettings|null>(null);
-  const [rate,setRate]=useState('15');
+  const [rate,setRate]=useState('10');
   const [reason,setReason]=useState('');
   const [loading,setLoading]=useState(true);
   const [saving,setSaving]=useState(false);
@@ -12,7 +12,7 @@ export default function CommissionForm({ onSaved }: { onSaved?: () => void }) {
   const [success,setSuccess]=useState('');
   const load=async()=>{setLoading(true);setError('');try{const data=await financeApi.commissionRate();setSettings(data);setRate((data.rateBps/100).toString());}catch(e){setError(e instanceof Error?e.message:'Chargement du taux impossible.');}finally{setLoading(false);}};
   useEffect(()=>{void load();},[]);
-  const save=async(e:React.FormEvent)=>{e.preventDefault();const value=Number(rate.replace(',','.'));if(!Number.isFinite(value)||value<0||value>100||!/^\\d+(?:[.,]\\d{1,2})?$/.test(rate.trim())){setError('Saisis un taux compris entre 0 et 100 %, avec deux décimales maximum.');return;}setSaving(true);setError('');setSuccess('');try{const data=await financeApi.updateCommissionRate(Math.round(value*100),reason);setSettings(data);setRate((data.rateBps/100).toString());setReason('');setSuccess('Nouveau taux enregistré. Il s’appliquera aux prochains paiements confirmés.');onSaved?.();}catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');}finally{setSaving(false);}};
+  const save=async(e:React.FormEvent)=>{e.preventDefault();const value=Number(rate.replace(',','.'));if(!Number.isFinite(value)||value<0||value>100||!/^\d+(?:[.,]\d{1,2})?$/.test(rate.trim())){setError('Saisis un taux compris entre 0 et 100 %, avec deux décimales maximum.');return;}setSaving(true);setError('');setSuccess('');try{const data=await financeApi.updateCommissionRate(Math.round(value*100),reason);setSettings(data);setRate((data.rateBps/100).toString());setReason('');setSuccess('Nouveau taux enregistré. Il s’appliquera aux prochains paiements confirmés.');onSaved?.();}catch(e){setError(e instanceof Error?e.message:'Enregistrement impossible.');}finally{setSaving(false);}};
   return <section className="finance-section"><h3>Barème de commission</h3><p className="muted">Le taux global s’applique aux nouvelles ventes payées. Chaque commande conserve le taux enregistré lors de son paiement : les anciennes commissions ne sont jamais recalculées.</p>
     {loading?<p className="muted">Chargement du barème…</p>:<form className="commission-rate-form" onSubmit={save}>
       <label htmlFor="commission-rate">Taux de commission (%)<input id="commission-rate" type="number" min="0" max="100" step="0.01" value={rate} onChange={e=>setRate(e.target.value)} required /></label>

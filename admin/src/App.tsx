@@ -6,6 +6,7 @@ import SettingsModule from './components/settings/SettingsModule';
 import MerchantSettingsModule from './components/settings/MerchantSettingsModule';
 import DriversModule from './components/drivers/DriversModule';
 import OrdersModule from './components/orders/OrdersModule';
+import DeliveryOperationsModule from './components/deliveries/DeliveryOperationsModule';
 import FinanceModule from './components/finance/FinanceModule';
 import PromotionsModule from './components/promotions/PromotionsModule';
 import PaymentsModule from './components/payments/PaymentsModule';
@@ -43,6 +44,7 @@ type Section =
   | 'products'
   | 'members'
   | 'orders'
+  | 'deliveries'
   | 'users'
   | 'customers'
   | 'claims'
@@ -707,6 +709,7 @@ function App() {
     { id: 'products', label: 'Produits', icon: '◇' },
     { id: 'members', label: 'Agents & permissions', icon: '♙' },
     { id: 'orders', label: 'Commandes', icon: '▱' },
+    ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') ? [{ id: 'deliveries' as const, label: 'Livraisons', icon: '➜' }] : []),
     ...(currentUser?.role === 'ADMIN' || currentUser?.role === 'MERCHANT' ? [{ id: 'promotions' as const, label: 'Promotions', icon: '%' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'users' as const, label: 'Utilisateurs', icon: '♧' }] : []),
     ...(currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') ? [{ id: 'customers' as const, label: 'Clients', icon: '♙' }] : []),
@@ -900,6 +903,7 @@ function App() {
           <DriversModule
             search={search}
             canManageAvailability={currentUser?.permissions.includes('users.manage_user_status') ?? false}
+            canViewDriverLocations={currentUser?.role === 'ADMIN' && currentUser.permissions.includes('users.view_user')}
           />
         )}
 
@@ -1167,6 +1171,10 @@ function App() {
           </section>
         )}
 
+        {section === 'deliveries' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.view_order') && (
+          <DeliveryOperationsModule search={search} canViewDriverLocations={currentUser.permissions.includes('users.view_user')} canAssignDrivers={currentUser.role === 'ADMIN' && currentUser.permissions.includes('orders.assign_driver') && currentUser.permissions.includes('users.view_user')} onOpenDrivers={() => { setSection('drivers'); setSearch(''); }} />
+        )}
+
         {section === 'orders' && (
           <OrdersModule
             search={search}
@@ -1180,7 +1188,7 @@ function App() {
           <PromotionsModule />
         )}
 
-        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+        {section === 'finance' && currentUser.role === 'ADMIN' && currentUser.permissions.some((permission) => permission.startsWith('finance.')) && (
           <FinanceModule />
         )}
 
@@ -1190,6 +1198,10 @@ function App() {
 
         {section === 'payments' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
           <PaymentsModule search={search} />
+        )}
+
+        {section === 'cash-collections' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('users.view_user') && (
+          <CashCollectionsModule />
         )}
 
         {section === 'payment-settings' && currentUser.role === 'ADMIN' && currentUser.permissions.includes('payments.manage_instructions') && (
@@ -1462,8 +1474,8 @@ function Modal({ title, onClose, children }: { title: string; onClose: () => voi
   );
 }
 
-function FormActions({ onCancel }: { onCancel: () => void }) {
-  return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn">Enregistrer</button></div>;
+function FormActions({ onCancel, disabled = false, label = 'Enregistrer' }: { onCancel: () => void; disabled?: boolean; label?: string }) {
+  return <div className="form-actions"><button type="button" className="ghost-btn" onClick={onCancel}>Annuler</button><button className="primary-btn" disabled={disabled}>{label}</button></div>;
 }
 
 function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
@@ -1484,15 +1496,40 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     merchantCode: shop?.merchantCode ?? '',
     merchantCodeProvider: shop?.merchantCodeProvider ?? '',
   });
+  const [bannerUrls, setBannerUrls] = useState<string[]>(shop?.bannerUrls?.length ? shop.bannerUrls : shop?.bannerUrl ? [shop.bannerUrl] : []);
+  const [bannerFiles, setBannerFiles] = useState<File[]>([]);
+  const [uploadingBanners, setUploadingBanners] = useState(false);
+  const [bannerError, setBannerError] = useState('');
+  const defaultWeeklyHours = {
+    monday: { closed: false, intervals: [{ open: '08:00', close: '18:00' }] },
+    tuesday: { closed: false, intervals: [{ open: '08:00', close: '18:00' }] },
+    wednesday: { closed: false, intervals: [{ open: '08:00', close: '18:00' }] },
+    thursday: { closed: false, intervals: [{ open: '08:00', close: '18:00' }] },
+    friday: { closed: false, intervals: [{ open: '08:00', close: '18:00' }] },
+    saturday: { closed: false, intervals: [{ open: '08:00', close: '14:00' }] },
+    sunday: { closed: true, intervals: [] },
+  };
+  const [weeklyHours, setWeeklyHours] = useState<NonNullable<Shop['weeklyHours']>>(shop?.weeklyHours ?? defaultWeeklyHours);
+  const days = [
+    ['monday', 'Lundi'], ['tuesday', 'Mardi'], ['wednesday', 'Mercredi'],
+    ['thursday', 'Jeudi'], ['friday', 'Vendredi'], ['saturday', 'Samedi'], ['sunday', 'Dimanche'],
+  ] as const;
   const update = (key: keyof typeof form, value: string | boolean) => setForm((current) => ({ ...current, [key]: value }));
-  const submit = () => {
-    const payload = {
-      ...form,
-      slug: form.slug.trim() || undefined,
-      merchantCode: form.merchantCode.trim() || undefined,
-      merchantCodeProvider: form.merchantCodeProvider.trim() || undefined,
-      email: form.email.trim() || undefined,
-    };
+  const submit = async () => {
+    setBannerError('');
+    setUploadingBanners(true);
+    try {
+      const uploaded = await uploadImages(bannerFiles.slice(0, Math.max(0, 10 - bannerUrls.length)));
+      const nextBannerUrls = [...bannerUrls, ...uploaded.map((image) => image.url)].slice(0, 10);
+      const payload = {
+        ...form,
+        slug: form.slug.trim() || undefined,
+        merchantCode: form.merchantCode.trim() || undefined,
+        merchantCodeProvider: form.merchantCodeProvider.trim() || undefined,
+        email: form.email.trim() || undefined,
+        bannerUrls: nextBannerUrls,
+        weeklyHours,
+      };
     // La création ne doit jamais valider ou publier directement une boutique.
     if (!shop) {
       const creationPayload: Partial<typeof payload> = { ...payload };
@@ -1505,10 +1542,22 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
     // Ne pas envoyer ownerId lors d'une simple modification de la boutique.
     const updatePayload: Partial<typeof payload> = { ...payload };
     delete updatePayload.ownerId;
+    // Un marchand peut modifier le profil de sa boutique, mais ne peut ni
+    // vérifier ni publier celle-ci. Ces champs ne doivent être envoyés
+    // que depuis le formulaire de modération administrateur.
+    if (!canReview) {
+      delete updatePayload.isVerified;
+      delete updatePayload.isPublished;
+    }
     onSubmit(updatePayload);
+    } catch (error) {
+      setBannerError(error instanceof Error ? error.message : 'Impossible de téléverser les bannières.');
+    } finally {
+      setUploadingBanners(false);
+    }
   };
   return (
-    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); submit(); }}>
+    <form className="crud-form" onSubmit={(event) => { event.preventDefault(); void submit(); }}>
       {!shop && <label>Propriétaire<select required value={form.ownerId} onChange={(e) => { const ownerId = e.target.value; setForm((current) => ({ ...current, ownerId, email: merchants.find((merchant) => merchant.id === ownerId)?.email ?? '' })); }}>{merchants.map((merchant) => <option key={merchant.id} value={merchant.id}>{merchant.name}</option>)}</select></label>}
       <label>Nom<input required minLength={2} value={form.name} onChange={(e) => update('name', e.target.value)} /></label>
       <label>Slug<input value={form.slug} onChange={(e) => update('slug', e.target.value)} placeholder="auto-généré" /></label>
@@ -1530,13 +1579,50 @@ function ShopForm({ shop, merchants, canReview = false, onSubmit, onCancel }: {
         </div>
       </div>
       <label className="form-wide">Description<textarea value={form.description} onChange={(e) => update('description', e.target.value)} /></label>
+      <section className="form-wide">
+        <span className="field-label">Bannières de la boutique (10 maximum)</span>
+        <input type="file" accept="image/jpeg,image/png,image/webp" multiple onChange={(event) => {
+          const selected = Array.from(event.target.files ?? []);
+          setBannerFiles((current) => [...current, ...selected].slice(0, Math.max(0, 10 - bannerUrls.length - current.length)));
+          event.currentTarget.value = '';
+        }} />
+        <div className="image-previews">
+          {bannerUrls.map((url, index) => <div className="image-preview" key={url + index}>
+            <img src={url} alt={`Bannière ${index + 1}`} />
+            <button type="button" onClick={() => setBannerUrls((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Retirer</button>
+          </div>)}
+          {bannerFiles.map((file, index) => <div className="image-preview" key={file.name + index}>
+            <span>{file.name}</span><button type="button" onClick={() => setBannerFiles((current) => current.filter((_, itemIndex) => itemIndex !== index))}>Retirer</button>
+          </div>)}
+        </div>
+        <small>Les images défileront automatiquement sur la fiche publique.</small>
+        {bannerError && <p className="error" role="alert">{bannerError}</p>}
+      </section>
+      <section className="form-wide">
+        <span className="field-label">Horaires d’ouverture hebdomadaires</span>
+        <div className="shop-weekly-hours-editor">
+          {days.map(([day, label]) => {
+            const value = weeklyHours[day] ?? { closed: true, intervals: [] };
+            const interval = value.intervals[0] ?? { open: '08:00', close: '18:00' };
+            return <div className="shop-hours-day" key={day}>
+              <strong>{label}</strong>
+              <label className="checkbox-field"><input type="checkbox" checked={value.closed} onChange={(event) => setWeeklyHours((current) => ({ ...current, [day]: { ...value, closed: event.target.checked, intervals: event.target.checked ? [] : [interval] } }))} /> Fermé</label>
+              {!value.closed && <>
+                <label>Ouverture<input type="time" value={interval.open} onChange={(event) => setWeeklyHours((current) => ({ ...current, [day]: { ...value, intervals: [{ ...interval, open: event.target.value }] } }))} /></label>
+                <label>Fermeture<input type="time" value={interval.close} onChange={(event) => setWeeklyHours((current) => ({ ...current, [day]: { ...value, intervals: [{ ...interval, close: event.target.value }] } }))} /></label>
+              </>}
+            </div>;
+          })}
+        </div>
+        <small>Fuseau horaire : Bamako (GMT).</small>
+      </section>
       {shop && canReview && <>
         <label className="checkbox-field"><input type="checkbox" checked={form.isVerified} onChange={(e) => setForm((current) => ({ ...current, isVerified: e.target.checked, isPublished: e.target.checked ? current.isPublished : false }))} /> Vérifiée</label>
         <label className="checkbox-field"><input type="checkbox" checked={form.isPublished} disabled={!form.isVerified} onChange={(e) => update('isPublished', e.target.checked)} /> Publiée</label>
         {!form.isVerified && <p className="form-wide warning-box">La boutique doit être vérifiée avant de pouvoir être publiée.</p>}
       </>}
       {shop ? <MerchantDocumentsPanel shopId={shop.id} canReview={canReview} /> : <p className="form-wide">Enregistrez d’abord la boutique pour pouvoir joindre les justificatifs.</p>}
-      <FormActions onCancel={onCancel} />
+      <FormActions onCancel={onCancel} disabled={uploadingBanners} label={uploadingBanners ? 'Téléversement…' : 'Enregistrer'} />
     </form>
   );
 }

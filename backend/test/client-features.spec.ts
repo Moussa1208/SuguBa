@@ -148,7 +148,9 @@ describe('client features', () => {
       permissionOverrides: [],
     });
     tx.accessPermission.findMany.mockResolvedValueOnce([{ code: 'subscriptions.view_subscription' }]);
-    await expect(service.setPermissions('target', [], superAdmin)).rejects.toMatchObject({ status: 400 });
+    await expect(service.setPermissions('target', [], superAdmin)).resolves.toEqual({
+      permissions: ['subscriptions.view_subscription'],
+    });
   });
 
   it('allows shop-specific grants despite global revocation but denies a revoked owner permission', async () => {
